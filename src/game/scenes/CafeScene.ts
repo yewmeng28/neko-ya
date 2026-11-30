@@ -3,9 +3,12 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { TEX } from '../art/keys';
 import { CatSprite } from '../entities/CatSprite';
 import { CatSelection } from '../systems/CatSelection';
-import { PettingController } from '../systems/PettingController';
 import { CatAutonomy } from '../systems/CatAutonomy';
+import { startBlinking } from '../systems/blink';
+import { clampPan } from '../systems/zoom';
+import { getCatState } from '../state/catState';
 import { MOCHI_START, TABLES } from '../data/cafeLayout';
+import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const TILE = 16;
@@ -13,7 +16,20 @@ const WALL_BOTTOM = 240; // y where wall meets floor
 const WAINSCOT_TOP = 208;
 
 /**
- * The café: the room, its furniture and Mochi, who wanders, naps and can be petted.
+ * The camera zoom used to dive into a cat. The café draws cats at 2x, so 3x of that is the 6x cat of the
+ * play screen. The zoom is a whole number so the pixels stay crisp throughout.
+ */
+const ZOOM_IN = 3;
+const ZOOM_MS = 450;
+
+export interface CafeData {
+  /** True when arriving back from the play screen: zoom back out instead of just appearing. */
+  fromPlay?: boolean;
+}
+
+/**
+ * The café: the room, its furniture and Mochi, who wanders, naps and blinks on his own.
+ * Tapping a cat zooms in and opens the play screen (see PlayScene), where he can be petted.
  * Walkable area and obstacles live in data/cafeLayout.ts so the cat AI and the scene agree.
  */
 export class CafeScene extends Phaser.Scene {
@@ -23,11 +39,25 @@ export class CafeScene extends Phaser.Scene {
 
   private mochi!: CatSprite;
   private selection!: CatSelection;
-  private petting!: PettingController;
   private mochiAI!: CatAutonomy;
   private debug: DebugOverlay | null = null;
+  /** True while zooming in or out: he holds still and touches are ignored. */
+  private transitioning = false;
+  private fromPlay = false;
+
+  init(data: CafeData): void {
+    this.fromPlay = !!data?.fromPlay;
+    this.transitioning = false;
+    this.debug = null;
+  }
 
   create(): void {
+    // A restarted scene can inherit the previous camera (zoom, scroll, a half-finished fade): start clean.
+    const cam = this.cameras.main;
+    cam.resetFX();
+    cam.setZoom(1);
+    cam.setScroll(0, 0);
+
     this.drawRoom();
     this.drawFurniture();
     this.drawMochi();
@@ -36,72 +66,76 @@ export class CafeScene extends Phaser.Scene {
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
       const hooks: NekoHooks = {
+        scene: () => 'Cafe',
         cat: () => ({ x: this.mochi.x, y: this.mochi.y, scale: this.mochi.scaleX, facing: this.mochi.getFacing() }),
-        phase: () => this.petting.phase,
+        phase: () => 'idle',
       };
       (window as unknown as { __neko?: NekoHooks }).__neko = hooks;
     }
     if (debugEnabled()) {
-      this.debug = new DebugOverlay(this, [this.mochi], this.selection, this.petting, () => this.mochiAI.debugInfo());
+      this.debug = new DebugOverlay(this, [this.mochi], this.selection, null, () => this.mochiAI.debugInfo());
     }
+    this.events.once('shutdown', () => this.saveCatState());
+    if (this.fromPlay) this.zoomBackOut();
   }
 
   update(time: number): void {
-    this.petting.update(time);
-    // Busy while being petted (touching, or still settled/rolled over): he stays put and the petting owns his animation.
-    const busy = this.petting.state.touching || this.petting.phase !== 'idle';
-    this.mochiAI.update(time, busy);
+    this.mochiAI.update(time, this.transitioning);
     this.selection.update();
     this.debug?.update();
   }
 
-  /** Mochi starts on the rug, then wanders, naps and blinks on his own. */
+  /** Mochi starts on the rug (or wherever he was when we left), then wanders, naps and blinks on his own. */
   private drawMochi(): void {
-    this.mochi = new CatSprite(this, MOCHI_START.x, MOCHI_START.y, 'mochi').setDepth(MOCHI_START.y).setScale(2);
-    this.mochiAI = new CatAutonomy(this.mochi);
-    this.scheduleBlink();
+    const st = getCatState('mochi', { x: MOCHI_START.x, y: MOCHI_START.y, energy: TUNING.autonomy.startEnergy });
+    this.mochi = new CatSprite(this, st.x, st.y, 'mochi').setDepth(st.y).setScale(2);
+    this.mochi.setFacing(st.facing);
+    this.mochiAI = new CatAutonomy(this.mochi, st.energy);
+    startBlinking(this, this.mochi);
   }
 
-  /**
-   * Touch a cat to select it (ring, it turns to face your finger) and start petting straight away:
-   * drag over it to pet. Touch anywhere else to deselect. The generous hit area lives on CatSprite;
-   * this only reacts to what Phaser says was hit.
-   */
+  /** Remember where he is and how tired, so the café carries on from the same moment when we come back. */
+  private saveCatState(): void {
+    const st = getCatState('mochi', { x: MOCHI_START.x, y: MOCHI_START.y, energy: TUNING.autonomy.startEnergy });
+    Object.assign(st, this.mochiAI.snapshot());
+  }
+
+  /** Touch a cat to zoom in and play with him. The generous hit area lives on CatSprite. */
   private setupInput(): void {
     this.selection = new CatSelection(this);
-    this.petting = new PettingController(this);
-
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+    this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (this.transitioning) return;
       const cat = over.find((o): o is CatSprite => o instanceof CatSprite);
-      if (cat) {
-        this.selection.select(cat);
-        cat.lookToward(pointer.worldX);
-        this.petting.begin(cat, pointer);
-      } else {
-        this.selection.deselect();
-      }
+      if (cat) this.openPlay(cat);
     });
-    // Deselecting (or the cat otherwise going away) silences the purr straight away.
-    this.selection.on('deselected', () => this.petting.cancel());
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => this.petting.move(pointer));
-    // 'pointerup' also fires when the finger is released outside the canvas; 'gameout' covers leaving it mid-drag.
-    this.input.on('pointerup', () => this.petting.end());
-    this.input.on('gameout', () => this.petting.end());
   }
 
-  /**
-   * Blink now and then, but only while idling (a petted, walking or sleeping cat has other eyes to
-   * mind). Uses timers, not animation events, so an interrupted blink can never leave a stale listener behind.
-   */
-  private scheduleBlink(): void {
-    this.time.delayedCall(Phaser.Math.Between(2500, 5000), () => {
-      if (this.mochi.getAnimName() === 'idle') {
-        this.mochi.playAnim('blink');
-        this.time.delayedCall(160, () => {
-          if (this.mochi.getAnimName() === 'blink') this.mochi.playAnim('idle');
-        });
-      }
-      this.scheduleBlink();
+  /** Ring on the cat, camera glides in on him, then fade into the play screen. */
+  private openPlay(cat: CatSprite): void {
+    this.transitioning = true;
+    this.selection.select(cat);
+    const target = clampPan(cat.x, cat.y - 24, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const cam = this.cameras.main;
+    cam.pan(target.x, target.y, ZOOM_MS, 'Sine.easeInOut');
+    cam.zoomTo(ZOOM_IN, ZOOM_MS, 'Sine.easeInOut');
+    this.time.delayedCall(ZOOM_MS, () => cam.fadeOut(200, 0, 0, 0));
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Play', { catId: cat.catId }));
+  }
+
+  /** Arrive zoomed in on the cat (where the play screen left off), then glide back out to the whole café. */
+  private zoomBackOut(): void {
+    this.transitioning = true;
+    const target = clampPan(this.mochi.x, this.mochi.y - 24, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const cam = this.cameras.main;
+    cam.setZoom(ZOOM_IN);
+    cam.centerOn(target.x, target.y);
+    cam.fadeIn(250, 0, 0, 0);
+    this.time.delayedCall(200, () => {
+      cam.pan(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2, ZOOM_MS, 'Sine.easeInOut');
+      cam.zoomTo(1, ZOOM_MS, 'Sine.easeInOut');
+    });
+    this.time.delayedCall(200 + ZOOM_MS + 50, () => {
+      this.transitioning = false;
     });
   }
 

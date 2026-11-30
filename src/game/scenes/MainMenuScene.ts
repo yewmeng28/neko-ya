@@ -42,8 +42,9 @@ export class MainMenuScene extends Phaser.Scene {
 
     this.input.once('pointerup', () => this.scene.start('Cafe'));
 
-    // Dev shortcut: /?scene=Cafe or /?scene=Poses skips the title screen. Stripped from production builds.
+    // Dev shortcut: /?scene=Cafe, Play or Poses skips the title screen. Stripped from production builds.
     const target = import.meta.env.DEV ? new URLSearchParams(location.search).get('scene') : null;
     if (target === 'Cafe' || target === 'Poses') this.scene.start(target);
+    else if (target === 'Play') this.scene.start('Play', { catId: 'mochi' });
   }
 }
