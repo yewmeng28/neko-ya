@@ -1,0 +1,142 @@
+import Phaser from 'phaser';
+import { PAL } from './palette';
+import { TEX } from './keys';
+
+/**
+ * Code-drawn placeholder art. Deliberately pixel-grid aligned and palette-limited
+ * so it can be replaced by real sprites without touching game logic.
+ * Each draw function paints into a w×h Graphics at integer coordinates.
+ */
+type Draw = (g: Phaser.GameObjects.Graphics) => void;
+
+function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: Draw): void {
+  if (scene.textures.exists(key)) return;
+  const g = scene.add.graphics({ x: 0, y: 0 });
+  draw(g);
+  g.generateTexture(key, w, h);
+  g.destroy();
+}
+
+const rect = (g: Phaser.GameObjects.Graphics, c: number, x: number, y: number, w: number, h: number) => {
+  g.fillStyle(c, 1);
+  g.fillRect(x, y, w, h);
+};
+
+/** Outlined box: 1px outline, fill inside. */
+const box = (g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, fill: number) => {
+  rect(g, PAL.outline, x, y, w, h);
+  rect(g, fill, x + 1, y + 1, w - 2, h - 2);
+};
+
+export function generatePlaceholderTextures(scene: Phaser.Scene): void {
+  // --- Tiles (16×16) ---
+  // Long horizontal planks (64×32 = two 16px rows, end joints staggered by 32px).
+  make(scene, TEX.floor, 64, 32, (g) => {
+    rect(g, PAL.honey, 0, 0, 64, 32);
+    rect(g, PAL.honeyLight, 0, 0, 64, 1);
+    rect(g, PAL.honeyLight, 0, 16, 64, 1);
+    rect(g, PAL.walnut, 0, 15, 64, 1); // seam under row 1
+    rect(g, PAL.walnut, 0, 31, 64, 1); // seam under row 2
+    rect(g, PAL.walnut, 0, 0, 1, 15); // end joint row 1
+    rect(g, PAL.walnut, 32, 16, 1, 15); // end joint row 2
+    rect(g, PAL.honeyLight, 10, 6, 6, 1); // grain
+    rect(g, PAL.honeyLight, 44, 9, 4, 1);
+    rect(g, PAL.honeyLight, 20, 23, 6, 1);
+    rect(g, PAL.honeyLight, 54, 26, 4, 1);
+  });
+
+  make(scene, TEX.wall, 16, 16, (g) => {
+    rect(g, PAL.cream, 0, 0, 16, 16);
+    rect(g, PAL.creamShade, 7, 4, 2, 1);
+    rect(g, PAL.creamShade, 2, 10, 2, 1);
+  });
+
+  make(scene, TEX.wainscot, 16, 16, (g) => {
+    rect(g, PAL.dustyPink, 0, 0, 16, 16);
+    rect(g, PAL.terracotta, 0, 0, 16, 1);
+    rect(g, PAL.terracotta, 7, 1, 2, 15);
+  });
+
+  make(scene, TEX.baseboard, 16, 8, (g) => {
+    rect(g, PAL.walnut, 0, 0, 16, 8);
+    rect(g, PAL.walnutDark, 0, 6, 16, 2);
+    rect(g, PAL.honeyLight, 0, 0, 16, 1);
+  });
+
+  // --- Props ---
+  make(scene, TEX.window, 64, 80, (g) => {
+    box(g, 0, 0, 64, 80, PAL.walnut);
+    rect(g, PAL.glass, 4, 4, 56, 66);
+    rect(g, PAL.glassLight, 6, 6, 10, 28); // glare
+    rect(g, PAL.walnut, 31, 4, 2, 66); // mullions
+    rect(g, PAL.walnut, 4, 36, 56, 2);
+    box(g, -2 + 2, 70, 60, 8, PAL.honeyLight); // sill
+    rect(g, PAL.honeyLight, 2, 71, 60, 1);
+  });
+
+  make(scene, TEX.plant, 32, 48, (g) => {
+    // leaves
+    rect(g, PAL.sageDark, 14, 4, 4, 22);
+    rect(g, PAL.sage, 6, 8, 8, 6);
+    rect(g, PAL.sage, 18, 6, 8, 6);
+    rect(g, PAL.sage, 4, 16, 10, 6);
+    rect(g, PAL.sage, 18, 15, 10, 6);
+    rect(g, PAL.sageDark, 9, 12, 4, 2);
+    rect(g, PAL.sageDark, 20, 10, 4, 2);
+    // pot
+    box(g, 7, 26, 18, 20, PAL.terracotta);
+    rect(g, PAL.dustyPink, 8, 27, 16, 3);
+  });
+
+  make(scene, TEX.counter, 144, 56, (g) => {
+    box(g, 0, 0, 144, 56, PAL.walnut);
+    rect(g, PAL.honeyLight, 1, 1, 142, 6); // top surface
+    rect(g, PAL.honey, 1, 7, 142, 1);
+    for (let x = 8; x < 144; x += 36) rect(g, PAL.walnutDark, x, 14, 28, 36); // cabinet doors
+    for (let x = 8; x < 144; x += 36) rect(g, PAL.walnut, x + 2, 16, 24, 32);
+    for (let x = 8; x < 144; x += 36) rect(g, PAL.honeyLight, x + 24, 30, 2, 5); // handles
+  });
+
+  make(scene, TEX.coffeeMachine, 32, 36, (g) => {
+    box(g, 0, 0, 32, 36, PAL.steel);
+    rect(g, PAL.steelDark, 2, 2, 28, 6);
+    rect(g, PAL.terracotta, 24, 3, 3, 3); // power light
+    rect(g, PAL.outline, 8, 14, 16, 12); // brew bay
+    rect(g, PAL.steelDark, 10, 26, 12, 2); // drip tray
+    rect(g, PAL.cream, 13, 22, 6, 4); // cup
+  });
+
+  make(scene, TEX.table, 48, 40, (g) => {
+    box(g, 2, 0, 44, 16, PAL.honeyLight); // round-ish top
+    rect(g, PAL.honey, 3, 12, 42, 3);
+    rect(g, PAL.outline, 22, 16, 4, 20);
+    rect(g, PAL.walnut, 23, 16, 2, 20);
+    box(g, 12, 34, 24, 6, PAL.walnutDark);
+  });
+
+  make(scene, TEX.chair, 24, 32, (g) => {
+    box(g, 4, 0, 16, 16, PAL.terracotta); // back
+    box(g, 2, 14, 20, 8, PAL.dustyPink); // seat
+    rect(g, PAL.outline, 4, 22, 3, 10);
+    rect(g, PAL.outline, 17, 22, 3, 10);
+  });
+
+  make(scene, TEX.cushion, 32, 14, (g) => {
+    box(g, 0, 2, 32, 12, PAL.dustyPink);
+    rect(g, PAL.cream, 3, 4, 26, 2);
+    rect(g, PAL.terracotta, 15, 0, 2, 2); // tuft
+  });
+
+  make(scene, TEX.rug, 112, 40, (g) => {
+    box(g, 0, 0, 112, 40, PAL.terracotta);
+    rect(g, PAL.cream, 5, 5, 102, 30);
+    rect(g, PAL.dustyPink, 9, 9, 94, 22);
+    for (let x = 14; x < 100; x += 12) rect(g, PAL.terracotta, x, 18, 4, 4);
+  });
+
+  make(scene, TEX.lamp, 16, 24, (g) => {
+    rect(g, PAL.outline, 7, 0, 2, 8);
+    box(g, 2, 8, 12, 12, PAL.lampGlow);
+    rect(g, PAL.cream, 4, 10, 4, 4);
+  });
+}
