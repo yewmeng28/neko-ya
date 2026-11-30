@@ -11,11 +11,14 @@ A cozy pixel-art cat café for your phone. It's an installable web game (PWA) bu
 -->
 <table>
   <tr>
-    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/title.png" width="180" alt="Title screen"><br><sub>Title</sub></td>
-    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/cafe.png" width="180" alt="The café with Mochi on the rug"><br><sub>The café</sub></td>
-    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/petting.png" width="180" alt="Petting Mochi"><br><sub>Petting</sub></td>
-    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/belly.png" width="180" alt="Mochi on his back for a belly rub"><br><sub>Belly rub</sub></td>
-    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/gallery.png" width="180" alt="Mochi's animations"><br><sub>Animations</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/title.png" width="200" alt="Title screen"><br><sub>Title</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/cafe.png" width="200" alt="The café with Mochi on the rug"><br><sub>The café</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/play.png" width="200" alt="Playing with Mochi, close up"><br><sub>Tap a cat to play</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/petting.png" width="200" alt="Petting Mochi"><br><sub>Petting</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/belly.png" width="200" alt="Mochi on his back for a belly rub"><br><sub>Belly rub</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/gallery.png" width="200" alt="Mochi's animations"><br><sub>Animations</sub></td>
   </tr>
 </table>
 
@@ -26,6 +29,7 @@ A cozy pixel-art cat café for your phone. It's an installable web game (PWA) bu
 The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the cat interaction prototype, is implemented** and waiting on real-phone tuning:
 
 - **Mochi**, an orange tabby, drawn as frame-by-frame pixel art (idle, blink, sleep, walk, relaxed kneading, roll over, belly-up).
+- **A close-up play screen:** tap a cat in the café and the camera zooms in on him, so he's big enough to pet comfortably. A back button returns to the café, and nothing resets when you go in and out.
 - **Petting:** drag a finger over him. The head, chin and back each respond; a quick scratch is different from a slow stroke; a resting finger is gentle.
 - **A purr that follows your touch**, synthesised live: a whisper at first, deeper as he enjoys it, fading out naturally.
 - **Comfort and the belly rub:** once he's comfortable he may roll onto his back. Rub his belly for stronger purring and wiggling paws, and he rolls back when you stop.
@@ -38,10 +42,10 @@ Next up (Phase 2): Yuki and Kuro, personalities, feeding and playing, friendship
 | Do this | Get this |
 |---|---|
 | Tap the title screen | Opens the café and unlocks sound (iPhone needs a tap first) |
-| Touch Mochi | Selects him (a ring appears) and he turns to look at you |
+| Tap Mochi in the café | A ring appears, the camera zooms in, and the play screen opens |
 | Drag over his head, chin or back | Petting. He relaxes, kneads and purrs |
 | Keep going | He may roll onto his back. Rub his belly |
-| Touch the floor | Deselects |
+| Tap **← café** | Back to the café, where he carries on with his day |
 
 ## Develop
 
@@ -59,6 +63,7 @@ Handy URLs while developing (add to the address):
 |---|---|
 | `/?debug` | An overlay with FPS, the touch areas, petting zones, intensity, comfort, audio state and the cat AI's state |
 | `/?scene=Cafe` | Skips the title screen (dev server only) |
+| `/?scene=Play` | Opens the play screen directly (dev server only) |
 | `/?scene=Poses` | Gallery of every animation (dev server only) |
 
 All the interaction feel lives in [`src/game/tuning.ts`](src/game/tuning.ts) and [`src/game/data/cats.ts`](src/game/data/cats.ts) so it's easy to tweak on a real phone.
@@ -76,7 +81,8 @@ src/game/
   data/       cat traits, petting zones, café layout (data-driven, so new cats are mostly data)
   entities/   CatSprite
   systems/    PettingSystem, PetBehaviour, Autonomy, selection, hit areas (mostly pure and tested)
-  scenes/     Boot, Preload, MainMenu, Cafe (+ a dev-only animation gallery)
+  scenes/     Boot, Preload, MainMenu, Cafe, Play (+ a dev-only animation gallery)
+  state/      cat state that outlives a scene (comfort, energy, position)
   debug/      the ?debug overlay
 ```
 

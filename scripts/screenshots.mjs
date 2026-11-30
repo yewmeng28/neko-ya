@@ -115,28 +115,25 @@ try {
   }
 
   // 2. The café, with Mochi sitting on the rug (he stays put for his first few seconds).
+  //    Then tap him, exactly as a player does: the camera zooms in and the play screen opens.
+  const page = await open('/?scene=Cafe&e2e');
+  await sleep(1500);
+  await shot(page, 'cafe');
   {
-    const page = await open('/?scene=Cafe&e2e');
-    await sleep(1500);
-    await shot(page, 'cafe');
-    await page.close();
+    const [x, y] = await frameToPage(page, 16, 16); // the middle of him
+    await page.mouse.click(x, y);
+    await page.waitForFunction(() => window.__neko?.scene?.() === 'Play', null, { timeout: 15_000 });
+    await sleep(1000); // let the fade-in finish
+    await shot(page, 'play');
   }
 
   // 3. Petting: a scratch on the head settles him into his happy kneading pose, with hearts floating up.
   //    Kept short (1.3 s): after about 1.7 s of strong petting he may roll over, which is the next shot.
-  {
-    const page = await open('/?scene=Cafe&e2e');
-    await sleep(800);
-    await scratch(page, HEAD, 1300);
-    await shot(page, 'petting');
-    await page.mouse.up();
-    await page.close();
-  }
+  await scratch(page, HEAD, 1300);
+  await shot(page, 'petting');
 
   // 4. The belly rub: keep petting until he rolls onto his back, then rub his belly.
   {
-    const page = await open('/?scene=Cafe&e2e');
-    await sleep(800);
     const phase = () => page.evaluate(() => window.__neko.phase());
     await scratch(page, HEAD, 40_000, async () => (await phase()) === 'belly');
     if ((await phase()) !== 'belly') throw new Error('Mochi never rolled over');
