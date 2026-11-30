@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_WIDTH } from '../config';
+import { LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
 import { MOCHI_ANIMS } from '../art/cats/mochi';
 import { CatSprite } from '../entities/CatSprite';

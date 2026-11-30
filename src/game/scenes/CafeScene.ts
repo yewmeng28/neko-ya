@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../config';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { TEX } from '../art/keys';
 import { CatSprite } from '../entities/CatSprite';
 import { CatSelection } from '../systems/CatSelection';

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../config';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');

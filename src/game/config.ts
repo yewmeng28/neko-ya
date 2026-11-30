@@ -5,9 +5,9 @@ import { MainMenuScene } from './scenes/MainMenuScene';
 import { CafeScene } from './scenes/CafeScene';
 import { PosesScene } from './scenes/PosesScene';
 
-/** Logical canvas size. Everything is authored in these pixels (see docs/ART_BIBLE.md). */
-export const LOGICAL_WIDTH = 360;
-export const LOGICAL_HEIGHT = 640;
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './constants';
+
+export { LOGICAL_HEIGHT, LOGICAL_WIDTH };
 
 export function createGameConfig(parent: string): Phaser.Types.Core.GameConfig {
   return {
