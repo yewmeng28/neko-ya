@@ -8,7 +8,7 @@ Status: **v0.1 (placeholder phase).** Placeholders are drawn in code (`src/game/
 |---|---|
 | Logical canvas | 360 × 640 (portrait) |
 | Environment tile | 16 × 16 px |
-| Cat frame (Phase 1) | 48 × 48 px per frame, origin bottom-centre, feet at y = 44 |
+| Cat frame (Phase 1) | 32 × 32 px per frame, origin bottom-centre, feet on the last row (y = 31) |
 | Customer frame | 24 × 40 px |
 | Furniture | multiples of 8 px |
 | Food/drink icon | 16 × 16 px |
@@ -43,18 +43,53 @@ Scaling: Phaser `Scale.FIT`, `pixelArt: true`, `roundPixels: true`. On an iPhone
 | lampGlow | `#ffd98a` | warm light |
 | steel / steelDark | `#b9b4ad` / `#7d7770` | kitchen equipment |
 
-Cat fur ramps (added in Phase 1) are drawn from the same family: Mochi orange tabby, Yuki warm white with blue-grey shade, Kuro near-black with a lifted `#4a3b36` highlight.
+Cat fur ramps (base / light / dark stripe), defined per cat in `src/game/art/cats/<cat>.ts`:
+
+| Cat | Base | Light | Dark |
+|---|---|---|---|
+| Mochi (orange tabby) | `#e39a4a` | `#f0b46c` | `#b86a2e` |
+| Yuki (planned) | warm white with blue-grey shade | | |
+| Kuro (planned) | near-black with a lifted `#4a3b36` highlight | | |
+
+Cream (`#f6ead3`) is used for muzzle, chest, belly and paws on all cats.
+
+## Cat style (the chosen direction: "version 1")
+
+**Side-view cat, 32 × 32, small head, simple eyes.** Two other directions were tried and set aside:
+
+- A **front-facing "big face" cat** modelled on the owner's references (`public/references/`, third-party images used only as style guidance).
+- A **mix** of the side-view body with that big head.
+
+The owner preferred version 1: the mix's large glossy eyes read as unsettling, and the side-view animation was nicer. The 48 px drafts (`yawn.txt`, `happy.txt`) remain in `src/game/art/cats/mochi/` but are not loaded.
+
+Version 1's rules:
+- Side view, facing right; sitting, loaf, walk, relaxed (kneading) and belly-up poses.
+- A small head with a narrow neck and a curved throat, upright ears with pink insides, and a cream muzzle and chest.
+- Eyes are small dark dots with a single shine pixel (2 × 2 at most); closed eyes are short lines.
+- Curled tail, tabby stripes on the back and forehead, cream paws and belly.
+- Flat shading (base, light, stripe), dark 1 px outline.
+
+## Cat animation: frame by frame (Phase 1)
+
+Every cat action is a short sequence of **fully drawn 32 × 32 frames**. There is no puppet/part rigging, rotation or scaling of sprites: motion comes only from the drawings, as in traditional pixel animation.
+
+- **Source of truth:** one text file per animation in `src/game/art/cats/<cat>/<anim>.txt`. Frames are separated by `---`, one character per pixel (legend in `src/game/art/frames.ts`). Text files diff well in git and can be edited in any editor.
+- **Preview:** `node scripts/render-frames.mjs <cat> [scale]` writes `.preview/<cat>-frames.png`, a contact sheet of every frame, so art can be reviewed without running the game.
+- **Runtime:** `art/atlas.ts` packs the frames into one atlas texture (`cat:<id>`, frame names `<anim>_<n>`) and registers a Phaser animation `<id>:<anim>` for each. `entities/CatSprite.ts` plays them.
+- **Replacing with real art:** an artist can supply a PNG atlas using the same frame names (e.g. exported from Aseprite or Piskel); only the atlas builder changes. No game code does.
+- Cats face right and are mirrored for left.
+- Every frame keeps the feet on the bottom row so animations can be swapped without the cat jumping.
 
 ## Character proportions
 
-Cats: chibi, head about 40 % of body height, large eyes (2 × 3 px), small triangular ears, a visible tail that is animated independently of the body. One shared body template is recoloured and patterned per cat. We establish the template for Mochi first and derive Yuki and Kuro from it.
+Cats: chibi, a large head with small triangular ears, a curled tail, and a cream chest and muzzle. We establish the template for Mochi first and derive Yuki and Kuro from the approved drawings.
 
 Customers: 3-head proportions, 24 × 40 px, simple palette swaps for variety.
 
 ## Animation conventions
 
 - Frame rates: idle breathing 2–3 fps, walk 8 fps, petting reactions 6–10 fps.
-- Tail, ears and eyes are separate layers where practical, so blinking and tail swishes do not multiply sprite-sheet frames.
+- Blinks and other small details are their own short animations, played over the base loop by game code, rather than separate layers.
 - State changes switch animation; they never restart the same animation every frame.
 
 ## UI style
