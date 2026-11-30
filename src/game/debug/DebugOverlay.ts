@@ -21,6 +21,17 @@ const ZONE_COLOURS: Record<string, number> = {
 /** True when the page was opened with `?debug`. Works in production builds so it can be used on a phone. */
 export const debugEnabled = (): boolean => new URLSearchParams(location.search).has('debug');
 
+/** True for `?debug` or `?e2e`: exposes the read-only `window.__neko` hook used by the screenshot script. */
+export const hooksEnabled = (): boolean => debugEnabled() || new URLSearchParams(location.search).has('e2e');
+
+/** What the screenshot script can read from the running game. Read-only; it cannot change anything. */
+export interface NekoHooks {
+  /** Where Mochi's feet are, his scale and which way he faces (to aim touches at him). */
+  cat(): { x: number; y: number; scale: number; facing: 1 | -1 };
+  /** The petting phase: idle, relaxed, rolling, belly or unrolling. */
+  phase(): string;
+}
+
 /**
  * On-screen diagnostics: FPS, the selected cat's state, the finger, the touch area of every cat,
  * and, for the selected cat, its petting zones plus the live petting state. Tuning interaction

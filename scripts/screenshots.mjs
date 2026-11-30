@@ -1,0 +1,160 @@
+// Plays the real game in a headless browser and saves the screenshots shown in README.md.
+// Run by CI on every deploy (see .github/workflows/deploy.yml); the images are written into the
+// site build, so they are published to GitHub Pages together with the game and the README links to them.
+//
+// Usage:  node scripts/screenshots.mjs
+// Env:    SHOT_OUT      output folder (default dist/screenshots)
+//         SHOT_BROWSER  chromium (default), webkit or firefox
+//         SHOT_CHANNEL  use an installed browser, e.g. "chrome", instead of Playwright's Chromium
+//         SHOT_EXECUTABLE  path to a specific browser binary
+//         SHOT_PORT     dev-server port (default 5199)
+//
+// It uses the Vite dev server (not the production build) because the title-screen shortcut
+// (?scene=Cafe) and the animation gallery (?scene=Poses) are dev-only. ?e2e switches on a read-only
+// hook (window.__neko) so the script can find Mochi and wait for him to roll over, instead of
+// guessing with timers.
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { chromium, firefox, webkit } from 'playwright';
+
+const OUT = process.env.SHOT_OUT ?? 'dist/screenshots';
+const PORT = process.env.SHOT_PORT ?? '5199';
+const BASE = `http://localhost:${PORT}`;
+const W = 360; // the game's logical canvas
+const H = 640;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --bypass-lock: Vite refuses a second dev server for the same project, which would stop this script
+// whenever you already have `npm run dev` open. It makes no difference in CI.
+const server = spawn('npx', ['vite', '--port', PORT, '--strictPort', '--bypass-lock'], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  shell: process.platform === 'win32',
+});
+let serverLog = '';
+server.stdout.on('data', (d) => (serverLog += d));
+server.stderr.on('data', (d) => (serverLog += d));
+
+async function waitForServer(url, ms = 60_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await sleep(300);
+  }
+  throw new Error(`dev server did not start at ${url}\n--- vite output ---\n${serverLog}`);
+}
+const stop = () => server.kill();
+process.on('exit', stop);
+
+let browser;
+try {
+  await waitForServer(BASE);
+  mkdirSync(OUT, { recursive: true });
+
+  browser = await { chromium, firefox, webkit }[process.env.SHOT_BROWSER ?? 'chromium'].launch({
+    channel: process.env.SHOT_CHANNEL || undefined,
+    executablePath: process.env.SHOT_EXECUTABLE || undefined,
+  });
+  // The game's logical canvas is 360x640, so this viewport gives an exact, crisp 1x canvas that the
+  // 2x device scale factor doubles evenly.
+  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
+
+  /** Open a page and wait for the canvas. */
+  async function open(path) {
+    const page = await context.newPage();
+    page.on('pageerror', (e) => console.warn('page error:', e.message));
+    await page.goto(`${BASE}${path}`);
+    await page.waitForSelector('#game canvas');
+    return page;
+  }
+  const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` }).then(() => console.log(`saved ${name}.png`));
+
+  /** Convert a point in the cat's 32px frame to page coordinates, aiming at wherever Mochi is right now. */
+  async function frameToPage(page, fx, fy) {
+    const box = await (await page.$('#game canvas')).boundingBox();
+    const cat = await page.evaluate(() => window.__neko.cat());
+    const s = box.width / W;
+    const wx = cat.x + cat.facing * (fx - 16) * cat.scale;
+    const wy = cat.y + (fy - 32) * cat.scale;
+    return [box.x + wx * s, box.y + wy * s, s];
+  }
+  const HEAD = [20, 7]; // frame coordinates of the middle of his head...
+  const BELLY = [12, 25]; // ...and of his belly when he is on his back
+
+  /** Wiggle a finger around a point for `ms`, like scratching. `until` can stop it early. */
+  async function scratch(page, target, ms, until) {
+    const [x0, y0, s] = await frameToPage(page, ...target);
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    const end = Date.now() + ms;
+    for (let i = 0; Date.now() < end; i++) {
+      await page.mouse.move(x0 + Math.sin(i * 0.9) * 10 * s, y0 + Math.cos(i * 0.5) * 2 * s);
+      await sleep(40);
+      if (until && (await until())) break;
+    }
+  }
+
+  // 0. Warm up. A cold Vite dev server can re-optimise dependencies and reload the first page it
+  // serves, which would break a script that is already part-way through. Load once and let it settle.
+  {
+    const page = await open('/');
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    await sleep(2500);
+    await page.close();
+  }
+
+  // 1. Title screen.
+  {
+    const page = await open('/');
+    await sleep(1200);
+    await shot(page, 'title');
+    await page.close();
+  }
+
+  // 2. The café, with Mochi sitting on the rug (he stays put for his first few seconds).
+  {
+    const page = await open('/?scene=Cafe&e2e');
+    await sleep(1500);
+    await shot(page, 'cafe');
+    await page.close();
+  }
+
+  // 3. Petting: a scratch on the head settles him into his happy kneading pose, with hearts floating up.
+  //    Kept short (1.3 s): after about 1.7 s of strong petting he may roll over, which is the next shot.
+  {
+    const page = await open('/?scene=Cafe&e2e');
+    await sleep(800);
+    await scratch(page, HEAD, 1300);
+    await shot(page, 'petting');
+    await page.mouse.up();
+    await page.close();
+  }
+
+  // 4. The belly rub: keep petting until he rolls onto his back, then rub his belly.
+  {
+    const page = await open('/?scene=Cafe&e2e');
+    await sleep(800);
+    const phase = () => page.evaluate(() => window.__neko.phase());
+    await scratch(page, HEAD, 40_000, async () => (await phase()) === 'belly');
+    if ((await phase()) !== 'belly') throw new Error('Mochi never rolled over');
+    await page.mouse.up();
+    await scratch(page, BELLY, 1800);
+    await shot(page, 'belly');
+    await page.mouse.up();
+    await page.close();
+  }
+
+  // 5. Every animation Mochi has, looping.
+  {
+    const page = await open('/?scene=Poses');
+    await sleep(2500);
+    await shot(page, 'gallery');
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  stop();
+}

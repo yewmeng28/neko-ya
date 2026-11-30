@@ -6,7 +6,7 @@ import { CatSelection } from '../systems/CatSelection';
 import { PettingController } from '../systems/PettingController';
 import { CatAutonomy } from '../systems/CatAutonomy';
 import { MOCHI_START, TABLES } from '../data/cafeLayout';
-import { DebugOverlay, debugEnabled } from '../debug/DebugOverlay';
+import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const TILE = 16;
 const WALL_BOTTOM = 240; // y where wall meets floor
@@ -33,6 +33,14 @@ export class CafeScene extends Phaser.Scene {
     this.drawMochi();
     this.drawLighting();
     this.setupInput();
+    if (hooksEnabled()) {
+      // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
+      const hooks: NekoHooks = {
+        cat: () => ({ x: this.mochi.x, y: this.mochi.y, scale: this.mochi.scaleX, facing: this.mochi.getFacing() }),
+        phase: () => this.petting.phase,
+      };
+      (window as unknown as { __neko?: NekoHooks }).__neko = hooks;
+    }
     if (debugEnabled()) {
       this.debug = new DebugOverlay(this, [this.mochi], this.selection, this.petting, () => this.mochiAI.debugInfo());
     }

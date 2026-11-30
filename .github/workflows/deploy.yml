@@ -22,6 +22,19 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+      # Fresh screenshots of the real game for README.md. They are written into dist/screenshots, so
+      # they are published to GitHub Pages together with the game and the README links to them there
+      # (nothing is committed back to the repository). They are cosmetic, so a failure here must never
+      # block a deploy.
+      - name: Install the screenshot browser
+        continue-on-error: true
+        run: npx playwright install --with-deps chromium
+      - name: Capture screenshots
+        continue-on-error: true
+        timeout-minutes: 5
+        run: npm run screenshots
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

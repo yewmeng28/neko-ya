@@ -57,7 +57,7 @@ Cream (`#f6ead3`) is used for muzzle, chest, belly and paws on all cats.
 
 **Side-view cat, 32 × 32, small head, simple eyes.** Two other directions were tried and set aside:
 
-- A **front-facing "big face" cat** modelled on the owner's references (`public/references/`, third-party images used only as style guidance).
+- A **front-facing "big face" cat** modelled on a few third-party pixel-art cat references the owner supplied (used only as style guidance; the images are not kept in the repo).
 - A **mix** of the side-view body with that big head.
 
 The owner preferred version 1: the mix's large glossy eyes read as unsettling, and the side-view animation was nicer. The 48 px drafts (`yawn.txt`, `happy.txt`) remain in `src/game/art/cats/mochi/` but are not loaded.
