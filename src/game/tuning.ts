@@ -1,0 +1,142 @@
+import type { ZoneName } from './data/petZones';
+
+/** Petting feel constants (see PettingSystem). Speeds are in frame pixels per second. */
+export interface PettingConfig {
+  /** Below this finger speed the finger counts as resting. */
+  restSpeed: number;
+  /** At or above this speed, movement gives full intensity. */
+  fastSpeed: number;
+  /** How quickly the speed estimate follows the finger (ms). */
+  speedTauMs: number;
+  /** Intensity of a finger resting on a zone (a gentle touch). */
+  restLevel: number;
+  /** Intensity rises this fast (time constant, ms) and falls this slowly, so purring fades naturally. */
+  riseMs: number;
+  fallMs: number;
+  /** A new zone must hold this long before it replaces the current one (stops flicker at borders). */
+  zoneHoldMs: number;
+  /** Direction reversals counted for scratch detection within this window (ms). */
+  reversalWindowMs: number;
+  /** A reversal only counts after at least this much travel in one direction. */
+  minReversalRun: number;
+  scratchBonus: number;
+  /** Per-zone multiplier on intensity. */
+  zoneGain: Record<ZoneName, number>;
+  /** The cat settles into the relaxed pose above this intensity... */
+  relaxThreshold: number;
+  /** ...and returns to idle after being calm for this long (ms). */
+  calmDelayMs: number;
+  /** Hearts float up while petting is at least this intense, at most this often (ms). */
+  heartMinIntensity: number;
+  heartEveryMs: number;
+}
+
+/** Comfort and roll-over constants (see PetBehaviour). Times are in milliseconds unless noted. */
+export interface ComfortConfig {
+  /** Comfort gained per second at full intensity (scaled by the cat's own comfortGain). */
+  gainPerSec: number;
+  /** Comfort lost per second when he is not being petted. */
+  decayPerSec: number;
+  /** Comfort needed before he may roll over. */
+  rollComfort: number;
+  /** Minimum gap between roll-overs. */
+  rollCooldownMs: number;
+  /** How long a roll (or roll back) animation takes: 3 frames at 6 fps. */
+  rollMs: number;
+  /** He rolls back this long after the belly rub stops... */
+  bellyLingerMs: number;
+  /** ...or at the latest after this long on his back. */
+  bellyMaxMs: number;
+  /** ...or if comfort falls below this. */
+  unrollComfort: number;
+  /** A belly rub counts when intensity on the belly is at least this. */
+  rubIntensity: number;
+}
+
+/** Autonomous behaviour constants (see Autonomy). Times in milliseconds, speeds in canvas px/s. */
+export interface AutonomyConfig {
+  walkSpeed: number;
+  /** How long he sits between decisions. */
+  sitMinMs: number;
+  sitMaxMs: number;
+  /** How long a nap lasts (he wakes sooner if his energy is full). */
+  sleepMinMs: number;
+  sleepMaxMs: number;
+  /** A walk must go at least this far. */
+  minWalkDist: number;
+  /** Base weights for the next thing to do, before personality and energy adjust them. */
+  walkWeight: number;
+  sleepWeight: number;
+  sitAgainWeight: number;
+  /** Energy runs 0..1: drained by sitting (a little) and walking (more), restored by sleeping. */
+  startEnergy: number;
+  drainSitPerSec: number;
+  drainWalkPerSec: number;
+  gainSleepPerSec: number;
+  /** After being touched he stays put this long before going back to his own business. */
+  busyGraceMs: number;
+}
+
+/**
+ * Feel constants in one place. Interaction feel can only be judged on a real phone,
+ * so everything worth adjusting lives here rather than being buried in code.
+ */
+export const TUNING = {
+  /** Extra touch area around a cat's 32px frame, in texture pixels per side. */
+  hitPadding: 8,
+  /** A cat does not flip to face a touch within this many pixels of its centre. */
+  facingDeadzone: 4,
+  ring: {
+    /** Ring size in pixels, before scaling to the cat's size. */
+    width: 30,
+    height: 9,
+    /** Alpha pulse range and period (ms). */
+    alphaLow: 0.55,
+    alphaHigh: 1,
+    pulseMs: 700,
+  },
+  petting: {
+    restSpeed: 6,
+    fastSpeed: 90,
+    speedTauMs: 80,
+    restLevel: 0.25,
+    riseMs: 150,
+    fallMs: 900,
+    zoneHoldMs: 60,
+    reversalWindowMs: 700,
+    minReversalRun: 3,
+    scratchBonus: 0.1,
+    zoneGain: { head: 1, chin: 1.1, back: 0.9, paws: 0.35, belly: 1.2 },
+    relaxThreshold: 0.2,
+    calmDelayMs: 700,
+    heartMinIntensity: 0.55,
+    heartEveryMs: 800,
+  } satisfies PettingConfig,
+  comfort: {
+    gainPerSec: 0.35,
+    decayPerSec: 0.06,
+    rollComfort: 0.6,
+    rollCooldownMs: 8000,
+    rollMs: 500,
+    bellyLingerMs: 3000,
+    bellyMaxMs: 14000,
+    unrollComfort: 0.25,
+    rubIntensity: 0.3,
+  } satisfies ComfortConfig,
+  autonomy: {
+    walkSpeed: 26,
+    sitMinMs: 3000,
+    sitMaxMs: 7000,
+    sleepMinMs: 9000,
+    sleepMaxMs: 16000,
+    minWalkDist: 50,
+    walkWeight: 1,
+    sleepWeight: 0.35,
+    sitAgainWeight: 0.6,
+    startEnergy: 0.8,
+    drainSitPerSec: 0.004,
+    drainWalkPerSec: 0.03,
+    gainSleepPerSec: 0.07,
+    busyGraceMs: 1500,
+  } satisfies AutonomyConfig,
+} as const;

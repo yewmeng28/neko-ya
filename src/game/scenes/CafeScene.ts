@@ -1,24 +1,100 @@
 import Phaser from 'phaser';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../config';
 import { TEX } from '../art/keys';
+import { CatSprite } from '../entities/CatSprite';
+import { CatSelection } from '../systems/CatSelection';
+import { PettingController } from '../systems/PettingController';
+import { CatAutonomy } from '../systems/CatAutonomy';
+import { MOCHI_START, TABLES } from '../data/cafeLayout';
+import { DebugOverlay, debugEnabled } from '../debug/DebugOverlay';
 
 const TILE = 16;
 const WALL_BOTTOM = 240; // y where wall meets floor
 const WAINSCOT_TOP = 208;
 
 /**
- * Phase 0 café: static environment only. Cats arrive in Phase 1.
- * Layout is expressed as data-ish constants so Phase 5 furniture placement can reuse it.
+ * The café: the room, its furniture and Mochi, who wanders, naps and can be petted.
+ * Walkable area and obstacles live in data/cafeLayout.ts so the cat AI and the scene agree.
  */
 export class CafeScene extends Phaser.Scene {
   constructor() {
     super('Cafe');
   }
 
+  private mochi!: CatSprite;
+  private selection!: CatSelection;
+  private petting!: PettingController;
+  private mochiAI!: CatAutonomy;
+  private debug: DebugOverlay | null = null;
+
   create(): void {
     this.drawRoom();
     this.drawFurniture();
+    this.drawMochi();
     this.drawLighting();
+    this.setupInput();
+    if (debugEnabled()) {
+      this.debug = new DebugOverlay(this, [this.mochi], this.selection, this.petting, () => this.mochiAI.debugInfo());
+    }
+  }
+
+  update(time: number): void {
+    this.petting.update(time);
+    // Busy while being petted (touching, or still settled/rolled over): he stays put and the petting owns his animation.
+    const busy = this.petting.state.touching || this.petting.phase !== 'idle';
+    this.mochiAI.update(time, busy);
+    this.selection.update();
+    this.debug?.update();
+  }
+
+  /** Mochi starts on the rug, then wanders, naps and blinks on his own. */
+  private drawMochi(): void {
+    this.mochi = new CatSprite(this, MOCHI_START.x, MOCHI_START.y, 'mochi').setDepth(MOCHI_START.y).setScale(2);
+    this.mochiAI = new CatAutonomy(this.mochi);
+    this.scheduleBlink();
+  }
+
+  /**
+   * Touch a cat to select it (ring, it turns to face your finger) and start petting straight away:
+   * drag over it to pet. Touch anywhere else to deselect. The generous hit area lives on CatSprite;
+   * this only reacts to what Phaser says was hit.
+   */
+  private setupInput(): void {
+    this.selection = new CatSelection(this);
+    this.petting = new PettingController(this);
+
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      const cat = over.find((o): o is CatSprite => o instanceof CatSprite);
+      if (cat) {
+        this.selection.select(cat);
+        cat.lookToward(pointer.worldX);
+        this.petting.begin(cat, pointer);
+      } else {
+        this.selection.deselect();
+      }
+    });
+    // Deselecting (or the cat otherwise going away) silences the purr straight away.
+    this.selection.on('deselected', () => this.petting.cancel());
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => this.petting.move(pointer));
+    // 'pointerup' also fires when the finger is released outside the canvas; 'gameout' covers leaving it mid-drag.
+    this.input.on('pointerup', () => this.petting.end());
+    this.input.on('gameout', () => this.petting.end());
+  }
+
+  /**
+   * Blink now and then, but only while idling (a petted, walking or sleeping cat has other eyes to
+   * mind). Uses timers, not animation events, so an interrupted blink can never leave a stale listener behind.
+   */
+  private scheduleBlink(): void {
+    this.time.delayedCall(Phaser.Math.Between(2500, 5000), () => {
+      if (this.mochi.getAnimName() === 'idle') {
+        this.mochi.playAnim('blink');
+        this.time.delayedCall(160, () => {
+          if (this.mochi.getAnimName() === 'blink') this.mochi.playAnim('idle');
+        });
+      }
+      this.scheduleBlink();
+    });
   }
 
   private drawRoom(): void {
@@ -41,16 +117,14 @@ export class CafeScene extends Phaser.Scene {
 
     // Plants.
     this.add.image(8, 176, TEX.plant).setOrigin(0).setDepth(2);
-    this.add.image(LOGICAL_WIDTH - 36, LOGICAL_HEIGHT - 76, TEX.plant).setOrigin(0).setDepth(6);
+    // Depth-sorted by its base (y = 564 + 48) so cats walk behind and in front of it correctly.
+    this.add.image(LOGICAL_WIDTH - 36, LOGICAL_HEIGHT - 76, TEX.plant).setOrigin(0).setDepth(LOGICAL_HEIGHT - 28);
 
     // Rug in the middle: the cat-petting area for Phase 1.
     this.add.image(LOGICAL_WIDTH / 2, 330, TEX.rug).setDepth(3);
 
     // Two customer tables with chairs (Level 1: two tables).
-    for (const [x, y] of [
-      [78, 470],
-      [282, 470],
-    ] as const) {
+    for (const { x, y } of TABLES) {
       this.add.image(x - 34, y + 6, TEX.chair).setOrigin(0.5, 1).setDepth(y + 20);
       this.add.image(x + 34, y + 6, TEX.chair).setOrigin(0.5, 1).setDepth(y + 20).setFlipX(true);
       this.add.image(x, y, TEX.table).setOrigin(0.5, 1).setDepth(y + 10);

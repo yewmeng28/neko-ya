@@ -17,4 +17,6 @@ export const PAL = {
   lampGlow: 0xffd98a,
   steel: 0xb9b4ad,
   steelDark: 0x7d7770,
+  mouth: 0x6e1c22, // dark red mouth interior
+  tongue: 0xd9605f,
 } as const;

@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { generatePlaceholderTextures } from '../art/placeholders';
+import { buildCatAtlas } from '../art/atlas';
+import { MOCHI_ANIMS, MOCHI_FUR } from '../art/cats/mochi';
 
 /**
  * Loads assets. Until real art exists, textures are drawn in code by
@@ -13,6 +15,7 @@ export class PreloadScene extends Phaser.Scene {
 
   create(): void {
     generatePlaceholderTextures(this);
+    buildCatAtlas(this, 'mochi', MOCHI_FUR, MOCHI_ANIMS);
     this.scene.start('MainMenu');
   }
 }
