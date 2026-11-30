@@ -16,13 +16,17 @@ export class CatAutonomy {
   private playing = '';
   private last: AutoOutput;
 
-  constructor(private readonly cat: CatSprite) {
+  constructor(
+    private readonly cat: CatSprite,
+    energy?: number,
+  ) {
     this.brain = new Autonomy(
       TUNING.autonomy,
       traitsFor(cat.catId),
       { bounds: WALK_BOUNDS, obstacles: OBSTACLES },
       { x: cat.x, y: cat.y },
     );
+    if (energy !== undefined) this.brain.energy = energy;
     this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy };
   }
 
@@ -42,6 +46,11 @@ export class CatAutonomy {
       this.playing = out.anim;
       this.cat.playAnim(out.anim);
     }
+  }
+
+  /** What to remember about him when the scene is left (see state/catState.ts). */
+  snapshot(): { x: number; y: number; energy: number; facing: 1 | -1 } {
+    return { x: this.brain.x, y: this.brain.y, energy: this.brain.energy, facing: this.cat.getFacing() };
   }
 
   debugInfo(): string {
