@@ -15,6 +15,7 @@
 // guessing with timers.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 
 const OUT = process.env.SHOT_OUT ?? 'dist/screenshots';
@@ -26,9 +27,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --bypass-lock: Vite refuses a second dev server for the same project, which would stop this script
 // whenever you already have `npm run dev` open. It makes no difference in CI.
-const server = spawn('npx', ['vite', '--port', PORT, '--strictPort', '--bypass-lock'], {
+// Run vite directly with Node, not through `npx`. npx is a wrapper: killing it can leave vite orphaned,
+// still holding the stdout/stderr pipes below, and open pipes keep this script alive forever (the CI run
+// finished its screenshots and then hung). With vite as our direct child, killing it ends it.
+const server = spawn(process.execPath, [join(process.cwd(), 'node_modules', 'vite', 'bin', 'vite.js'), '--port', PORT, '--strictPort', '--bypass-lock'], {
   stdio: ['ignore', 'pipe', 'pipe'],
-  shell: process.platform === 'win32',
 });
 let serverLog = '';
 server.stdout.on('data', (d) => (serverLog += d));
@@ -46,8 +49,16 @@ async function waitForServer(url, ms = 60_000) {
   }
   throw new Error(`dev server did not start at ${url}\n--- vite output ---\n${serverLog}`);
 }
-const stop = () => server.kill();
+const stop = () => server.kill('SIGKILL');
 process.on('exit', stop);
+
+// A watchdog: whatever goes wrong, the run ends. (CI also has its own step timeout.)
+const WATCHDOG_MS = 4 * 60_000;
+setTimeout(() => {
+  console.error(`screenshots: gave up after ${WATCHDOG_MS / 1000}s`);
+  stop();
+  process.exit(1);
+}, WATCHDOG_MS).unref();
 
 let browser;
 try {
@@ -152,6 +163,11 @@ try {
     await page.close();
   }
 } finally {
-  await browser?.close();
+  // Closing the browser must not be able to hang the run either.
+  await Promise.race([browser?.close(), sleep(10_000)]).catch(() => undefined);
   stop();
 }
+
+// Exit explicitly. Nothing (an orphaned child, an open pipe, a stray timer) may keep the process alive
+// after the screenshots are done.
+process.exit(0);
