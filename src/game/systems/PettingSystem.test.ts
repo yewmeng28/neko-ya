@@ -102,6 +102,27 @@ describe('PettingSystem', () => {
     expect(p.state.intensity).toBeLessThan(h.state.intensity * 0.6);
   });
 
+  it('feels the same at any size: the same finger movement gives the same intensity', () => {
+    // The same 10 px (screen) wiggle: at 2x that is +-5 frame px, at 6x it is +-1.67 frame px.
+    const at = (scale: number) => {
+      const sys = make();
+      sys.distanceScale = scale / 2;
+      sys.down(0, 20, 8);
+      const amp = 10 / scale;
+      return run(sys, 0, 1500, (e) => [20 + Math.sin((e / 1000) * 2 * Math.PI * 6) * amp, 8]).state;
+    };
+    const small = at(2);
+    const big = at(6);
+    expect(big.zone).toBe('head');
+    expect(big.gesture).toBe(small.gesture);
+    expect(big.intensity).toBeCloseTo(small.intensity, 1);
+    // ...whereas without the correction a big cat would barely register the same movement
+    const uncorrected = make();
+    uncorrected.down(0, 20, 8);
+    const raw = run(uncorrected, 0, 1500, (e) => [20 + Math.sin((e / 1000) * 2 * Math.PI * 6) * (10 / 6), 8]).state;
+    expect(raw.intensity).toBeLessThan(small.intensity * 0.8);
+  });
+
   it('accumulates finger travel over the cat (for friendship later)', () => {
     const sys = make();
     sys.down(0, 20, 8);

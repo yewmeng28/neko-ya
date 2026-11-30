@@ -28,6 +28,14 @@ export class PettingSystem {
   /** Finger travel (frame px) accumulated while over a zone. Feeds friendship later. */
   totalDistance = 0;
 
+  /**
+   * Speeds and distances are tuned for a cat drawn at 2x (see TUNING.petting). A bigger cat means the
+   * same finger movement covers fewer cat pixels, so the controller sets this to (draw scale / 2) and
+   * finger movement is converted to the reference scale before it is measured. Zones still use the
+   * raw cat-frame coordinates. Result: petting feels the same whatever size the cat is shown at.
+   */
+  distanceScale = 1;
+
   private touching = false;
   private x = 0;
   private y = 0;
@@ -65,8 +73,8 @@ export class PettingSystem {
 
   move(t: number, x: number, y: number): void {
     if (!this.touching) return;
-    const dx = x - this.x;
-    const dy = y - this.y;
+    const dx = (x - this.x) * this.distanceScale;
+    const dy = (y - this.y) * this.distanceScale;
     const dist = Math.hypot(dx, dy);
     const dt = Math.max(1, t - this.lastMoveT);
 

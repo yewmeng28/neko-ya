@@ -12,6 +12,8 @@ import { worldToFrame } from './hit';
 
 const HEART_KEY = 'fx:heart';
 const MAX_HEARTS = 3;
+/** The cat draw scale the petting speeds in TUNING were tuned at (the café). */
+const REFERENCE_SCALE = 2;
 
 function ensureHeartTexture(scene: Phaser.Scene): void {
   if (scene.textures.exists(HEART_KEY)) return;
@@ -72,13 +74,21 @@ export class PettingController {
     return ON_BACK.includes(this.phase) ? BELLY_ZONES : SIT_ZONES;
   }
 
+  /**
+   * Start looking after `cat`: from now on this controller drives his animation and reactions.
+   * `comfort` carries over how comfortable he already is (see state/catState.ts).
+   */
+  attach(cat: CatSprite, comfort = 0): void {
+    this.cat = cat;
+    this.behaviour = new PetBehaviour(TUNING.comfort, TUNING.petting, traitsFor(cat.catId));
+    this.behaviour.comfort = comfort;
+    this.system.distanceScale = cat.scaleX / REFERENCE_SCALE;
+    this.requested = '';
+  }
+
   /** Begin petting `cat` with this finger. */
   begin(cat: CatSprite, pointer: Phaser.Input.Pointer): void {
-    if (this.cat !== cat || !this.behaviour) {
-      this.cat = cat;
-      this.behaviour = new PetBehaviour(TUNING.comfort, TUNING.petting, traitsFor(cat.catId));
-      this.requested = '';
-    }
+    if (this.cat !== cat || !this.behaviour) this.attach(cat);
     this.chirped = false;
     // The autonomy may have changed his animation (walking, sleeping) since we last asked for one,
     // so re-issue ours on the first update of every touch.
@@ -151,12 +161,13 @@ export class PettingController {
     this.lastHeartAt = time;
     this.hearts++;
     const s = Math.max(1, Math.round(cat.scaleX));
+    const hs = Math.min(s, 3); // hearts stay a sensible size on a big cat
     const x = Math.round(cat.x + cat.getFacing() * 6 * s + Phaser.Math.Between(-4, 4) * s);
     const y = Math.round(cat.y - heightPx * s);
-    const heart = this.scene.add.image(x, y, HEART_KEY).setScale(s).setDepth(cat.depth + 10);
+    const heart = this.scene.add.image(x, y, HEART_KEY).setScale(hs).setDepth(cat.depth + 10);
     this.scene.tweens.add({
       targets: heart,
-      y: y - 14 * s,
+      y: y - 14 * hs,
       alpha: 0,
       duration: 1100,
       ease: 'Sine.easeOut',
