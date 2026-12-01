@@ -7,13 +7,21 @@ import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
-import { TABLES } from '../data/cafeLayout';
+import { FOOD_BOWL, FOOD_SPOT, TABLES, WATER_BOWL, WATER_SPOT } from '../data/cafeLayout';
+import { getBowls, type Bowls } from '../state/worldState';
+import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
+import type { AutonomyContext } from '../systems/Autonomy';
+import { audio } from '../audio/audio';
 import { CATS } from '../data/cats';
 import { SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
 import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const TILE = 16;
+/** A bowl with less than this in it counts as empty: cats do not go to it. */
+const BOWL_EMPTY = 0.05;
+/** One frame's worth of time is never counted as more than this, so a long pause cannot age the cats. */
+const MAX_FRAME_MS = 250;
 const WALL_BOTTOM = 240; // y where wall meets floor
 const WAINSCOT_TOP = 208;
 
@@ -44,6 +52,7 @@ export class CafeScene extends Phaser.Scene {
   /** Every cat in the café, each with his own sprite and his own wandering brain. */
   private cats: { id: string; sprite: CatSprite; ai: CatAutonomy }[] = [];
   private selection!: CatSelection;
+  private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
   /** True while zooming in or out: the cats hold still and touches are ignored. */
   private transitioning = false;
@@ -67,6 +76,7 @@ export class CafeScene extends Phaser.Scene {
 
     this.drawRoom();
     this.drawFurniture();
+    this.drawBowls();
     this.drawCats();
     this.drawLighting();
     this.setupInput();
@@ -87,18 +97,45 @@ export class CafeScene extends Phaser.Scene {
         this.cats.map((c) => c.sprite),
         this.selection,
         null,
-        () => this.cats.map((c) => `${c.id}: ${c.ai.debugInfo()}`).join('\n'),
+        () =>
+          this.cats
+            .map((c) => {
+              const st = catStateFor(c.id);
+              return `${c.id}: ${c.ai.debugInfo()} · hungry ${st.hunger.toFixed(2)} · happy ${st.happiness.toFixed(2)}`;
+            })
+            .join('\n') + `\nbowls food ${getBowls().food.toFixed(2)} water ${getBowls().water.toFixed(2)}`,
       );
     }
     this.events.once('shutdown', () => this.cats.forEach((c) => this.saveCatState(c)));
     if (this.fromPlay) this.zoomBackOut();
   }
 
-  update(time: number): void {
+  update(time: number, delta: number): void {
+    const dt = Math.min(delta, MAX_FRAME_MS);
+    const bowls = getBowls();
+    const needs = TUNING.needs;
     for (const cat of this.cats) {
-      cat.ai.update(time, this.transitioning);
+      const st = catStateFor(cat.id);
+      Object.assign(st, tickNeeds(st, dt, needs)); // hungrier, a little less happy: only while the game is being played
+
+      // What he can see: how hungry he is, and which bowls have something in them.
+      const ctx: AutonomyContext = {
+        hunger: st.hunger,
+        food: bowls.food > BOWL_EMPTY ? FOOD_SPOT : null,
+        water: bowls.water > BOWL_EMPTY ? WATER_SPOT : null,
+      };
+      const result = cat.ai.update(time, this.transitioning, ctx);
+      if (result.startedEating) audio.eat();
+      if (result.event === 'ate') {
+        Object.assign(st, afterMeal(st, needs));
+        bowls.food = Math.max(0, bowls.food - needs.foodPerMeal);
+      } else if (result.event === 'drank') {
+        Object.assign(st, afterDrink(st, needs));
+        bowls.water = Math.max(0, bowls.water - needs.waterPerDrink);
+      }
       this.saveCatState(cat); // keep the shared state current, so autosave never writes a stale position
     }
+    this.refreshBowls();
     this.selection.update();
     this.debug?.update();
   }
@@ -119,13 +156,58 @@ export class CafeScene extends Phaser.Scene {
     Object.assign(catStateFor(cat.id), cat.ai.snapshot());
   }
 
-  /** Touch a cat to zoom in and play with him. The generous hit area lives on CatSprite. */
+  /** The food and water bowls: tap one to refill it (free, there is no pressure). */
+  private drawBowls(): void {
+    const place = (kind: keyof Bowls, at: { x: number; y: number }, spotY: number) => {
+      const image = this.add.image(at.x, at.y, TEX.bowlEmpty).setOrigin(0.5, 1).setScale(2).setDepth(spotY + 1);
+      // A hit area bigger than the bowl, so it is easy to tap.
+      image.setInteractive(new Phaser.Geom.Rectangle(-6, -8, 34, 24), Phaser.Geom.Rectangle.Contains);
+      image.setData('bowl', kind);
+      this.bowlImages.push({ kind, image });
+    };
+    place('food', FOOD_BOWL, FOOD_SPOT.y);
+    place('water', WATER_BOWL, WATER_SPOT.y);
+    this.refreshBowls();
+  }
+
+  /** Show how full each bowl is. */
+  private refreshBowls(): void {
+    const bowls = getBowls();
+    for (const { kind, image } of this.bowlImages) {
+      const level = bowls[kind];
+      const full = kind === 'food' ? TEX.bowlFoodFull : TEX.bowlWaterFull;
+      const half = kind === 'food' ? TEX.bowlFoodHalf : TEX.bowlWaterHalf;
+      image.setTexture(level > 0.6 ? full : level > BOWL_EMPTY ? half : TEX.bowlEmpty);
+    }
+  }
+
+  private refill(kind: keyof Bowls): void {
+    const bowls = getBowls();
+    if (bowls[kind] >= 0.95) return; // already full
+    bowls[kind] = 1;
+    audio.pour();
+    const at = kind === 'food' ? FOOD_BOWL : WATER_BOWL;
+    const label = this.add
+      .text(at.x, at.y - 34, kind === 'food' ? 'filled!' : 'fresh water!', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3', stroke: '#3b2a20', strokeThickness: 3 })
+      .setOrigin(0.5)
+      .setDepth(900);
+    this.tweens.add({ targets: label, y: label.y - 14, alpha: 0, duration: 900, onComplete: () => label.destroy() });
+    this.refreshBowls();
+  }
+
+  /** Touch a cat to zoom in and play with him (the generous hit area lives on CatSprite), or a bowl to refill it. */
   private setupInput(): void {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.transitioning) return;
       const cat = over.find((o): o is CatSprite => o instanceof CatSprite);
-      if (cat) this.openPlay(cat);
+      if (cat) {
+        this.openPlay(cat);
+        return;
+      }
+      // A cat standing at the bowl wins; otherwise a tap on a bowl refills it.
+      const bowl = over.find((o) => o.getData('bowl'));
+      if (bowl) this.refill(bowl.getData('bowl') as keyof Bowls);
     });
   }
 

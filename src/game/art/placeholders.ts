@@ -134,6 +134,29 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
     for (let x = 14; x < 100; x += 12) rect(g, PAL.terracotta, x, 18, 4, 4);
   });
 
+  // Bowls (22x12): a terracotta bowl whose contents show how full it is.
+  const bowl = (key: string, fill: number | null, fillDark: number, level: 'half' | 'full' | 'empty') =>
+    make(scene, key, 22, 12, (g) => {
+      box(g, 1, 6, 20, 6, PAL.terracotta); // body
+      rect(g, PAL.dustyPink, 3, 7, 16, 1); // highlight
+      box(g, 0, 2, 22, 4, PAL.cream); // rim
+      rect(g, PAL.outlineSoft, 1, 3, 20, 2); // the dark inside
+      if (fill !== null && level !== 'empty') {
+        rect(g, fill, 1, 4, 20, 1); // surface
+        if (level === 'full') {
+          rect(g, fill, 1, 3, 20, 1);
+          rect(g, fill, 4, 2, 14, 1); // heaped above the rim
+          rect(g, fillDark, 6, 3, 2, 1);
+          rect(g, fillDark, 12, 3, 2, 1);
+        } else rect(g, fillDark, 8, 4, 2, 1);
+      }
+    });
+  bowl(TEX.bowlEmpty, null, 0, 'empty');
+  bowl(TEX.bowlFoodHalf, PAL.walnut, PAL.walnutDark, 'half');
+  bowl(TEX.bowlFoodFull, PAL.walnut, PAL.walnutDark, 'full');
+  bowl(TEX.bowlWaterHalf, PAL.glass, PAL.glassLight, 'half');
+  bowl(TEX.bowlWaterFull, PAL.glass, PAL.glassLight, 'full');
+
   make(scene, TEX.lamp, 16, 24, (g) => {
     rect(g, PAL.outline, 7, 0, 2, 8);
     box(g, 2, 8, 12, 12, PAL.lampGlow);

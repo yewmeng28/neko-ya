@@ -6,6 +6,7 @@ import walk from './template/walk.txt?raw';
 import relaxed from './template/relaxed.txt?raw';
 import roll from './template/roll.txt?raw';
 import belly from './template/belly.txt?raw';
+import eat from './template/eat.txt?raw';
 
 /**
  * The animation frames shared by every cat (32x32, side view, faces right). They were drawn as Mochi,
@@ -28,4 +29,5 @@ export const CAT_ANIMS = [
   defineAnim('relaxed', relaxed, 3, true),
   defineAnim('roll', roll, 6, false),
   defineAnim('belly', belly, 6, true),
+  defineAnim('eat', eat, 4, true),
 ];

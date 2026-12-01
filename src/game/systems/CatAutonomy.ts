@@ -2,7 +2,7 @@ import { OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { traitsFor } from '../data/cats';
 import { TUNING } from '../tuning';
 import type { CatSprite } from '../entities/CatSprite';
-import { Autonomy, type AutoOutput } from './Autonomy';
+import { Autonomy, NO_CONTEXT, type AutonomyContext, type AutoOutput } from './Autonomy';
 
 /**
  * Glue between the pure Autonomy brain and a CatSprite: moves the sprite, keeps it depth-sorted by
@@ -27,25 +27,32 @@ export class CatAutonomy {
       { x: cat.x, y: cat.y },
     );
     if (energy !== undefined) this.brain.energy = energy;
-    this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy };
+    this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy, eatingFrom: null, event: null };
   }
 
-  update(time: number, busy: boolean): void {
-    const out = this.brain.update(time, busy);
+  /**
+   * Advance him and move his sprite. Returns what happened this frame so the scene can react: `event` when he
+   * has finished a meal or a drink (empty the bowl, feed the cat), `startedEating` on the frame he begins.
+   */
+  update(time: number, busy: boolean, ctx: AutonomyContext = NO_CONTEXT): { event: AutoOutput['event']; startedEating: boolean } {
+    const before = this.last.state;
+    const out = this.brain.update(time, busy, ctx);
     this.last = out;
 
     this.cat.setPosition(Math.round(out.x), Math.round(out.y));
     this.cat.setDepth(Math.round(out.y));
 
+    const result = { event: out.event, startedEating: before !== 'eat' && out.state === 'eat' };
     if (busy) {
       this.playing = ''; // when petting ends, re-issue whatever he should be doing
-      return;
+      return result;
     }
-    if (out.state === 'walk') this.cat.setFacing(out.facing);
+    if (out.state === 'walk' || out.state === 'eat') this.cat.setFacing(out.facing);
     if (out.anim !== this.playing) {
       this.playing = out.anim;
       this.cat.playAnim(out.anim);
     }
+    return result;
   }
 
   /** What to remember about him when the scene is left (see state/catState.ts). */
@@ -54,6 +61,6 @@ export class CatAutonomy {
   }
 
   debugInfo(): string {
-    return `auto ${this.last.state} · energy ${this.last.energy.toFixed(2)}`;
+    return `auto ${this.last.state}${this.last.eatingFrom ? ' ' + this.last.eatingFrom : ''} · energy ${this.last.energy.toFixed(2)}`;
   }
 }

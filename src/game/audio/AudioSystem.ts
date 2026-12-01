@@ -182,6 +182,43 @@ export class AudioSystem {
     }
   }
 
+  /** A few quick crunches: a cat eating. Quiet, and throttled so several cats do not pile up. */
+  eat(): void {
+    const ctx = this.ctx;
+    const bus = this.buses.cat;
+    if (!ctx || !bus || ctx.state !== 'running' || !this.canPlay('eat', 1500)) return;
+    const t = ctx.currentTime;
+    for (let k = 0; k < 4; k++) this.noiseBurst(t + k * 0.13, 0.05, 2200, 0.1, bus);
+  }
+
+  /** A soft pouring swish: filling a bowl. */
+  pour(): void {
+    const ctx = this.ctx;
+    const bus = this.buses.ambient;
+    if (!ctx || !bus || ctx.state !== 'running' || !this.canPlay('pour', 800)) return;
+    this.noiseBurst(ctx.currentTime, 0.35, 1200, 0.12, bus);
+  }
+
+  /** One short burst of filtered noise. */
+  private noiseBurst(start: number, dur: number, freq: number, level: number, bus: GainNode): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * dur)), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1.2;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(level, start);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(filter).connect(env).connect(bus);
+    src.start(start);
+  }
+
   /** One line of state for the debug overlay. */
   debugInfo(): string {
     return `audio ${this.state}${this.muted ? ' (muted)' : ''}`;

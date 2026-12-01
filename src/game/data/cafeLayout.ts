@@ -1,4 +1,5 @@
 import type { Rect } from '../systems/hit';
+import type { BowlSpot } from '../systems/Autonomy';
 
 /**
  * Where cats may walk in the café, in canvas coordinates (a cat's position is its feet).
@@ -20,6 +21,15 @@ export const OBSTACLES: Rect[] = [
   ...TABLES.map((t) => ({ x: t.x - 58, y: t.y - 42, w: 116, h: 60 })),
   { x: 316, y: 556, w: 44, h: 70 },
 ];
+
+/**
+ * The food and water bowls: bottom-centre of each bowl sprite, along the back wall where the floor begins.
+ * A cat uses a bowl from the spot just to its left, facing right, with his head dipped into it.
+ */
+export const FOOD_BOWL = { x: 122, y: 304 };
+export const WATER_BOWL = { x: 172, y: 304 };
+export const FOOD_SPOT: BowlSpot = { x: 94, y: 308, facing: 1 };
+export const WATER_SPOT: BowlSpot = { x: 144, y: 308, facing: 1 };
 
 /** Where Mochi starts: on the rug. */
 export const MOCHI_START = { x: 180, y: 340 };
