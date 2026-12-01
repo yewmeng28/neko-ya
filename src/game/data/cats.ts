@@ -13,7 +13,36 @@ export interface CatTraits {
   activity: number;
   /** How readily he dozes off (multiplies the sleeping weight). */
   sleepiness: number;
+  /** 0..1: how shy he is with someone he does not trust yet. Shy cats back away from a touch, warm up slowly and avoid belly rubs until they trust you. Fades as trust grows. */
+  shyness: number;
+  /** Extra comfort from long, slow strokes (0 = none). Affectionate cats love being stroked. */
+  affection: number;
+  /** Chance per second, while being petted, of running off to play. */
+  mischief: number;
+  /** Chance per second of grabbing a finger that touches his paws when he is on his back. */
+  grab: number;
+  /** Comfort needed before he may roll over (a low number makes him roll over unexpectedly). */
+  rollComfort: number;
+  /** Trust (0..1) needed before he may roll over at all. */
+  rollMinTrust: number;
+  /** Does a slow, trusting blink once he is comfortable with you. */
+  slowBlink: boolean;
 }
+
+/** Traits that change nothing: a baseline for tests and for building a new cat's traits from. */
+export const NEUTRAL_TRAITS: CatTraits = {
+  rollChancePerSec: 0.2,
+  comfortGain: 1,
+  activity: 1,
+  sleepiness: 1,
+  shyness: 0,
+  affection: 0,
+  mischief: 0,
+  grab: 0,
+  rollComfort: 0.6,
+  rollMinTrust: 0,
+  slowBlink: false,
+};
 
 /** Everything the game knows about one cat. Add an entry to CATS to add a cat. */
 export interface CatDef {
@@ -35,7 +64,8 @@ export const CATS: CatDef[] = [
     personality: 'Playful and affectionate. Loves belly rubs.',
     fur: { base: 0xe39a4a, light: 0xf0b46c, dark: 0xb86a2e }, // orange tabby
     // Rolls over a lot, restless, naps now and then.
-    traits: { rollChancePerSec: 0.6, comfortGain: 1, activity: 1.3, sleepiness: 0.8 },
+    // Loves long strokes, and sometimes grabs a finger in play.
+    traits: { ...NEUTRAL_TRAITS, rollChancePerSec: 0.6, activity: 1.3, sleepiness: 0.8, affection: 0.35, grab: 0.25 },
     favourite: { treat: 'Tuna', toy: 'Feather wand', activity: 'Chasing feather toys' },
     start: MOCHI_START, // on the rug
   },
@@ -46,7 +76,8 @@ export const CATS: CatDef[] = [
     // White with blue-grey markings and blue eyes; her chest is the brightest white.
     fur: { base: 0xe9e4dc, light: 0xfaf8f4, dark: 0x9db0c4, cream: 0xffffff, eye: 0x4a6a8a },
     // Slow to trust, rarely rolls over, naps a lot, wanders little.
-    traits: { rollChancePerSec: 0.1, comfortGain: 0.6, activity: 0.55, sleepiness: 1.5 },
+    // Backs away from strangers, needs about two hearts of trust before she rolls over, and slow-blinks at you once she is comfortable.
+    traits: { ...NEUTRAL_TRAITS, rollChancePerSec: 0.1, comfortGain: 0.6, activity: 0.55, sleepiness: 1.5, shyness: 0.7, rollComfort: 0.75, rollMinTrust: 0.4, slowBlink: true },
     favourite: { treat: 'Salmon', toy: 'Soft mouse', activity: 'Sleeping near windows' },
     start: { x: 90, y: 312 }, // by the left window
   },
@@ -57,7 +88,8 @@ export const CATS: CatDef[] = [
     // Black, with a darker outline and bright amber eyes so his face still reads.
     fur: { base: 0x3b3538, light: 0x5a5154, dark: 0x2a2528, cream: 0x544a4d, eye: 0xf2c14e, outline: 0x120e10 },
     // Restless and curious, quick to relax, rarely sleeps.
-    traits: { rollChancePerSec: 0.3, comfortGain: 1.1, activity: 1.6, sleepiness: 0.5 },
+    // Flops over unexpectedly (even when barely comfortable), grabs fingers, and keeps interrupting to play.
+    traits: { ...NEUTRAL_TRAITS, rollChancePerSec: 0.3, comfortGain: 1.1, activity: 1.6, sleepiness: 0.5, mischief: 0.12, grab: 0.8, rollComfort: 0.3 },
     favourite: { treat: 'Chicken', toy: 'Bottle cap', activity: 'Exploring shelves' },
     start: { x: 268, y: 330 }, // near the counter
   },

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PetBehaviour, type PetOutput } from './PetBehaviour';
 import type { PetState } from './PettingSystem';
-import type { CatTraits } from '../data/cats';
+import { NEUTRAL_TRAITS, type CatTraits } from '../data/cats';
 import { TUNING } from '../tuning';
 
-const MOCHI: CatTraits = { rollChancePerSec: 0.6, comfortGain: 1, activity: 1, sleepiness: 1 };
+const MOCHI: CatTraits = { ...NEUTRAL_TRAITS, rollChancePerSec: 0.6 };
 const STEP = 16;
 
 const touch = (zone: PetState['zone'], intensity: number): PetState => ({

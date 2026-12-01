@@ -92,6 +92,7 @@ export class DebugOverlay {
         ...(this.petting
           ? [
               `phase ${this.petting.phase} · comfort ${this.petting.comfort.toFixed(2)}`,
+              this.petting.debugInfo(),
               `zone ${pet.zone ?? '-'} · ${pet.gesture}`,
               `int ${bar} ${pet.intensity.toFixed(2)}`,
               `spd ${Math.round(pet.speed)} px/s`,

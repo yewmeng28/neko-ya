@@ -9,6 +9,8 @@ import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
 import { TABLES } from '../data/cafeLayout';
 import { CATS } from '../data/cats';
+import { SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
+import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const TILE = 16;
@@ -108,7 +110,7 @@ export class CafeScene extends Phaser.Scene {
       const sprite = new CatSprite(this, st.x, st.y, def.id).setDepth(st.y).setScale(2);
       sprite.setFacing(st.facing);
       this.cats.push({ id: def.id, sprite, ai: new CatAutonomy(sprite, st.energy) });
-      startBlinking(this, sprite);
+      startBlinking(this, sprite, { slow: () => def.traits.slowBlink && trustOf(catStateFor(def.id).friendship, TUNING.friendship) > SLOW_BLINK_TRUST });
     }
   }
 

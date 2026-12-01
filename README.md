@@ -28,7 +28,9 @@ A cozy pixel-art cat café for your phone. It's an installable web game (PWA) bu
 
 The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the cat interaction prototype, is implemented** and waiting on real-phone tuning:
 
-- **Three cats:** **Mochi** (orange tabby, playful), **Yuki** (white, calm and a little shy) and **Kuro** (black, curious and restless). Each wanders, naps and is saved on their own. They share one set of frame-by-frame pixel animations (idle, blink, sleep, walk, relaxed kneading, roll over, belly-up), painted in their own colours, and differ in personality: Yuki warms up slowly and rarely rolls over, Kuro never sits still, Mochi rolls over for anyone.
+- **Three cats:** **Mochi** (orange tabby, playful), **Yuki** (white, calm and a little shy) and **Kuro** (black, curious and restless). Each wanders, naps and is saved on their own. They share one set of frame-by-frame pixel animations (idle, blink, sleep, walk, relaxed kneading, roll over, belly-up), painted in their own colours.
+- **Personalities you can feel:** Mochi loves long strokes and rolls over for anyone, and sometimes grabs a finger. **Yuki** is shy: until she trusts you she backs away from a new touch, watches, and comes back; she won't roll over until she trusts you, pulls her paws away from belly-up touches, and slow-blinks at you once she's comfortable. **Kuro** is mischievous: he interrupts petting to dash off and play, grabs your finger when you touch his paws, and flops over on a whim.
+- **Friendship:** petting earns hearts (five per cat). Hearts are also the trust a shy cat needs, so patient petting turns Yuki from wary to loving. They're saved with everything else.
 - **A close-up play screen:** tap a cat in the café and the camera zooms in on him, so he's big enough to pet comfortably. A back button returns to the café, and nothing resets when you go in and out.
 - **Petting:** drag a finger over him. The head, chin and back each respond; a quick scratch is different from a slow stroke; a resting finger is gentle.
 - **A purr that follows your touch**, synthesised live: a whisper at first, deeper as he enjoys it, fading out naturally.
@@ -36,7 +38,7 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **Automatic saving:** progress is written to your device (IndexedDB) every few seconds and whenever you leave the page, in a versioned format so old saves keep working after updates. Close the app and he's where you left him.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy.
 
-Next up (Phase 2): personality-specific reactions (Yuki avoiding belly rubs until she trusts you, Kuro grabbing your finger), needs, feeding and playing, friendship hearts and a cat profile panel.
+Next up (Phase 2): needs, feeding and playing with toys, friendship rewards, a cat profile panel and the navigation bar.
 
 ## How to play
 

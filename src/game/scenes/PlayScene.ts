@@ -3,11 +3,14 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
 import { TEX } from '../art/keys';
 import { CatSprite } from '../entities/CatSprite';
-import { PettingController } from '../systems/PettingController';
+import { ensureHeartTexture, HEART_KEY, PettingController } from '../systems/PettingController';
+import type { PetReaction } from '../systems/PetBehaviour';
+import { heartsOf, SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
 import { startBlinking } from '../systems/blink';
 import { audio } from '../audio/audio';
 import { catStateFor } from '../state/catState';
 import { catDef } from '../data/cats';
+import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -36,6 +39,7 @@ export class PlayScene extends Phaser.Scene {
   private petting!: PettingController;
   private moodFill!: Phaser.GameObjects.Rectangle;
   private hint!: Phaser.GameObjects.Text;
+  private heartIcons: Phaser.GameObjects.Image[] = [];
   private debug: DebugOverlay | null = null;
   private leaving = false;
 
@@ -63,7 +67,12 @@ export class PlayScene extends Phaser.Scene {
     this.cat.setFacing(state.facing);
     this.petting = new PettingController(this);
     this.petting.attach(this.cat, state.comfort);
-    startBlinking(this, this.cat);
+    this.petting.onReaction = (reaction, fingerX) => this.react(reaction, fingerX);
+    this.petting.onHeartEarned = () => this.celebrateHeart();
+    const def = catDef(this.catId);
+    startBlinking(this, this.cat, {
+      slow: () => def.traits.slowBlink && trustOf(catStateFor(this.catId).friendship, TUNING.friendship) > SLOW_BLINK_TRUST,
+    });
 
     this.setupInput();
     this.drawHud();
@@ -86,6 +95,7 @@ export class PlayScene extends Phaser.Scene {
   update(time: number): void {
     this.petting.update(time);
     this.moodFill.width = 140 * this.petting.comfort;
+    this.refreshHearts();
     this.debug?.update();
   }
 
@@ -127,14 +137,20 @@ export class PlayScene extends Phaser.Scene {
     const name = catDef(this.catId).name;
 
     // Name and mood, on a small cream panel.
-    this.add.rectangle(cx, 34, 220, 52, PAL.cream, 0.95).setStrokeStyle(2, PAL.outline).setDepth(900);
+    this.add.rectangle(cx, 42, 220, 68, PAL.cream, 0.95).setStrokeStyle(2, PAL.outline).setDepth(900);
     this.add
       .text(cx, 22, name, { fontFamily: 'monospace', fontSize: '18px', color: css(PAL.outline) })
       .setOrigin(0.5)
       .setDepth(901);
-    this.add.text(cx - 86, 46, 'mood', { fontFamily: 'monospace', fontSize: '10px', color: css(PAL.walnut) }).setOrigin(0, 0.5).setDepth(901);
-    this.add.rectangle(cx - 52, 46, 140, 8, PAL.creamShade).setOrigin(0, 0.5).setStrokeStyle(1, PAL.outline).setDepth(901);
-    this.moodFill = this.add.rectangle(cx - 52, 46, 1, 6, PAL.terracotta).setOrigin(0, 0.5).setDepth(902);
+    // Five hearts of friendship.
+    ensureHeartTexture(this);
+    this.heartIcons = [];
+    for (let i = 0; i < 5; i++) {
+      this.heartIcons.push(this.add.image(cx - 40 + i * 20, 44, HEART_KEY).setScale(2).setDepth(901));
+    }
+    this.add.text(cx - 86, 62, 'mood', { fontFamily: 'monospace', fontSize: '10px', color: css(PAL.walnut) }).setOrigin(0, 0.5).setDepth(901);
+    this.add.rectangle(cx - 52, 62, 140, 8, PAL.creamShade).setOrigin(0, 0.5).setStrokeStyle(1, PAL.outline).setDepth(901);
+    this.moodFill = this.add.rectangle(cx - 52, 62, 1, 6, PAL.terracotta).setOrigin(0, 0.5).setDepth(902);
 
     // A hint that disappears with the first touch.
     this.hint = this.add
@@ -159,6 +175,71 @@ export class PlayScene extends Phaser.Scene {
     ]);
     back.setSize(120, 40).setInteractive();
     back.on('pointerup', () => this.leave());
+  }
+
+  /** Full hearts shine, the next one fills in as friendship grows, the rest are faint. */
+  private refreshHearts(): void {
+    const h = heartsOf(catStateFor(this.catId).friendship, TUNING.friendship);
+    this.heartIcons.forEach((icon, i) => {
+      if (i < h.hearts) icon.setAlpha(1).clearTint();
+      else if (i === h.hearts) icon.setAlpha(0.3 + 0.7 * h.progress).setTint(0xcccccc);
+      else icon.setAlpha(0.22).setTint(0x888888);
+    });
+  }
+
+  /** A new whole heart of friendship: a happy chirp and a big heart blooming over him. */
+  private celebrateHeart(): void {
+    audio.chirp();
+    const heart = this.add.image(this.cat.x, this.cat.y - 200, HEART_KEY).setScale(6).setDepth(950);
+    this.tweens.add({ targets: heart, scale: 11, alpha: 0, y: heart.y - 30, duration: 1100, ease: 'Sine.easeOut', onComplete: () => heart.destroy() });
+  }
+
+  /** A small word that pops up above the cat and drifts away. */
+  private pop(text: string): void {
+    const label = this.add
+      .text(this.cat.x, this.cat.y - 190, text, { fontFamily: 'monospace', fontSize: '30px', color: css(PAL.cream), stroke: css(PAL.outline), strokeThickness: 5 })
+      .setOrigin(0.5)
+      .setDepth(950);
+    this.tweens.add({ targets: label, y: label.y - 26, alpha: 0, duration: 800, ease: 'Sine.easeOut', onComplete: () => label.destroy() });
+  }
+
+  /**
+   * Act out a reaction the behaviour decided on. The timings match the behaviour's own (TUNING.personality),
+   * which is also when it switches the cat's animation to walking and back.
+   */
+  private react(reaction: PetReaction, fingerX: number): void {
+    const cat = this.cat;
+    const p = TUNING.personality;
+    const home = FEET.x;
+    const clampX = (x: number) => Phaser.Math.Clamp(x, 100, LOGICAL_WIDTH - 100);
+    const walk = (x: number, ms: number, facing: 1 | -1, ease = 'Sine.easeInOut') => {
+      if (this.leaving) return;
+      cat.setFacing(facing);
+      this.tweens.add({ targets: cat, x: clampX(x), duration: ms, ease });
+    };
+
+    switch (reaction) {
+      case 'flinch': {
+        // Shuffle away from the finger, watch, then come back.
+        const away: 1 | -1 = fingerX < cat.x ? 1 : -1;
+        walk(cat.x + away * 44, p.waryAwayMs, away, 'Sine.easeOut');
+        this.time.delayedCall(p.waryMs - p.waryBackMs, () => walk(home, p.waryBackMs, away === 1 ? -1 : 1));
+        break;
+      }
+      case 'dash': {
+        // Bound off to one side to play, and come back.
+        const dir = Phaser.Math.RND.sign() as 1 | -1;
+        walk(home + dir * 70, 500, dir, 'Sine.easeOut');
+        this.time.delayedCall(700, () => walk(home, 500, dir === 1 ? -1 : 1));
+        break;
+      }
+      case 'grab':
+        this.pop('!');
+        break;
+      case 'pull-away':
+        this.pop('…');
+        break;
+    }
   }
 
   /** Leave for the café: stop the purr, remember how comfortable he is, fade out. */

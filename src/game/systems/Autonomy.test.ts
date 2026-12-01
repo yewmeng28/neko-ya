@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Autonomy, pickWaypoint, pickWeighted, type AutoOutput } from './Autonomy';
 import { pointInRect, segmentIntersectsRect } from './geometry';
 import { MOCHI_START, OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
-import type { CatTraits } from '../data/cats';
+import { NEUTRAL_TRAITS, type CatTraits } from '../data/cats';
 import { TUNING } from '../tuning';
 
 /** Small seeded generator so tests are deterministic. */
@@ -18,7 +18,7 @@ function mulberry32(seed: number): () => number {
 }
 
 const layout = { bounds: WALK_BOUNDS, obstacles: OBSTACLES };
-const traits: CatTraits = { rollChancePerSec: 0.6, comfortGain: 1, activity: 1.3, sleepiness: 0.8 };
+const traits: CatTraits = { ...NEUTRAL_TRAITS, rollChancePerSec: 0.6, activity: 1.3, sleepiness: 0.8 };
 const STEP = 50;
 
 function make(seed: number, t: CatTraits = traits, energy?: number): Autonomy {
