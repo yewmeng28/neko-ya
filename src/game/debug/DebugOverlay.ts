@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { PAL } from '../art/palette';
 import { FRAME_SIZE } from '../art/frames';
 import { audio } from '../audio/audio';
+import { persistence } from '../save';
 import type { CatSprite } from '../entities/CatSprite';
 import type { PettingController } from '../systems/PettingController';
 import { frameRectToWorld } from '../systems/hit';
@@ -98,6 +99,7 @@ export class DebugOverlay {
           : []),
         this.extraLine(),
         audio.debugInfo(),
+        persistence.debugInfo(),
       ].join('\n'),
     );
   }

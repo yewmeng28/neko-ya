@@ -10,8 +10,10 @@ export interface CatState {
   facing: 1 | -1;
   /** 0..1, drained by walking, restored by sleeping. */
   energy: number;
-  /** 0..1, short-term: how comfortable he is with being petted right now. */
+  /** 0..1, short-term: how comfortable he is with being petted right now. Not saved. */
   comfort: number;
+  /** Long-term bond with the player. Saved. (The friendship rules arrive in Phase 2e.) */
+  friendship: number;
 }
 
 const states = new Map<string, CatState>();
@@ -20,10 +22,20 @@ const states = new Map<string, CatState>();
 export function getCatState(catId: string, defaults: Pick<CatState, 'x' | 'y' | 'energy'>): CatState {
   let s = states.get(catId);
   if (!s) {
-    s = { facing: 1, comfort: 0, ...defaults };
+    s = { facing: 1, comfort: 0, friendship: 0, ...defaults };
     states.set(catId, s);
   }
   return s;
+}
+
+/** Every cat's state, for saving. */
+export function allCatStates(): [string, CatState][] {
+  return [...states.entries()];
+}
+
+/** Replace one cat's state (used when loading a save). */
+export function setCatState(catId: string, state: CatState): void {
+  states.set(catId, state);
 }
 
 /** Forget everything (used by tests and, later, "reset game"). */

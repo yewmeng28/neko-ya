@@ -81,6 +81,7 @@ export class CafeScene extends Phaser.Scene {
 
   update(time: number): void {
     this.mochiAI.update(time, this.transitioning);
+    this.saveCatState(); // keep the shared state current, so autosave never writes a stale position
     this.selection.update();
     this.debug?.update();
   }

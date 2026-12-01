@@ -33,6 +33,7 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **Petting:** drag a finger over him. The head, chin and back each respond; a quick scratch is different from a slow stroke; a resting finger is gentle.
 - **A purr that follows your touch**, synthesised live: a whisper at first, deeper as he enjoys it, fading out naturally.
 - **Comfort and the belly rub:** once he's comfortable he may roll onto his back. Rub his belly for stronger purring and wiggling paws, and he rolls back when you stop.
+- **Automatic saving:** progress is written to your device (IndexedDB) every few seconds and whenever you leave the page, in a versioned format so old saves keep working after updates. Close the app and he's where you left him.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy.
 
 Next up (Phase 2): Yuki and Kuro, personalities, feeding and playing, friendship that persists.
@@ -61,7 +62,7 @@ Handy URLs while developing (add to the address):
 
 | URL | Shows |
 |---|---|
-| `/?debug` | An overlay with FPS, the touch areas, petting zones, intensity, comfort, audio state and the cat AI's state |
+| `/?debug` | An overlay with FPS, the touch areas, petting zones, intensity, comfort, audio state, the cat AI's state and the save status |
 | `/?scene=Cafe` | Skips the title screen (dev server only) |
 | `/?scene=Play` | Opens the play screen directly (dev server only) |
 | `/?scene=Poses` | Gallery of every animation (dev server only) |
@@ -83,6 +84,7 @@ src/game/
   systems/    PettingSystem, PetBehaviour, Autonomy, selection, hit areas (mostly pure and tested)
   scenes/     Boot, Preload, MainMenu, Cafe, Play (+ a dev-only animation gallery)
   state/      cat state that outlives a scene (comfort, energy, position)
+  save/       the versioned save format and migrations, IndexedDB storage and autosave
   debug/      the ?debug overlay
 ```
 
