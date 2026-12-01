@@ -4,7 +4,8 @@ import { emptySave, parseSave, SAVE_VERSION, type SaveData } from './SaveSchema'
 const valid = (): SaveData => ({
   version: SAVE_VERSION,
   savedAt: 1_700_000_000_000,
-  cats: { mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 2 } },
+  cats: { mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 2, hunger: 0.4, happiness: 0.6 } },
+  world: { bowls: { food: 0.8, water: 0.5 } },
 });
 
 describe('parseSave', () => {
@@ -65,9 +66,51 @@ describe('parseSave', () => {
   });
 
   it('clamps out-of-range numbers and defaults a bad facing instead of failing', () => {
-    const r = parseSave({ ...valid(), cats: { mochi: { x: 1, y: 2, facing: 7, energy: 9, friendship: -3 } } });
+    const r = parseSave({ ...valid(), cats: { mochi: { x: 1, y: 2, facing: 7, energy: 9, friendship: -3, hunger: 5, happiness: -1 } } });
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.data.cats.mochi).toEqual({ x: 1, y: 2, facing: 1, energy: 1, friendship: 0 });
+    if (r.ok) expect(r.data.cats.mochi).toEqual({ x: 1, y: 2, facing: 1, energy: 1, friendship: 0, hunger: 1, happiness: 0 });
+  });
+});
+
+describe('the real v1 -> v2 migration', () => {
+  // A save exactly as version 1 of the game wrote it: no hunger, happiness or world section.
+  const v1 = () => ({
+    version: 1,
+    savedAt: 1_650_000_000_000,
+    cats: {
+      mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 12.5 },
+      yuki: { x: 90, y: 312, facing: 1, energy: 0.9, friendship: 0 },
+    },
+  });
+
+  it('upgrades an old save: everything is kept, and new fields get sensible defaults', () => {
+    const r = parseSave(v1());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.migratedFrom).toBe(1);
+    expect(r.data.version).toBe(SAVE_VERSION);
+    expect(r.data.savedAt).toBe(1_650_000_000_000);
+    expect(r.data.cats.mochi).toEqual({ x: 180, y: 340, facing: -1, energy: 0.5, friendship: 12.5, hunger: 0.3, happiness: 0.7 });
+    expect(r.data.cats.yuki.friendship).toBe(0);
+    expect(r.data.world).toEqual({ bowls: { food: 1, water: 1 } }); // a freshly filled café
+  });
+
+  it('does not overwrite values an old save already had', () => {
+    const old = v1();
+    (old.cats.mochi as Record<string, number>).hunger = 0.9;
+    const r = parseSave(old);
+    expect(r.ok && r.data.cats.mochi.hunger).toBe(0.9);
+  });
+
+  it('copes with an old save that has no cats yet', () => {
+    const r = parseSave({ version: 1, savedAt: 5, cats: {} });
+    expect(r.ok && r.data.cats).toEqual({});
+  });
+
+  it('still rejects a damaged old save, with the same plain messages', () => {
+    const r = parseSave({ version: 1, savedAt: 5, cats: { mochi: { x: 'far', y: 1, energy: 1, friendship: 0 } } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(' ')).toMatch(/mochi.*x/);
   });
 });
 
@@ -100,7 +143,12 @@ describe('migrations', () => {
         return d;
       },
     };
-    const v1 = { version: 1, savedAt: 1, cats: { mochi: { x: 1, y: 2, facing: 1, energy: 0.5, hearts: 4 } } };
+    const v1 = {
+      version: 1,
+      savedAt: 1,
+      cats: { mochi: { x: 1, y: 2, facing: 1, energy: 0.5, hearts: 4, hunger: 0.3, happiness: 0.7 } },
+      world: { bowls: { food: 1, water: 1 } },
+    };
     const r = parseSave(v1, migrations, 2);
     expect(r.ok && r.data.cats.mochi.friendship).toBe(4);
   });

@@ -15,8 +15,12 @@ export interface CatState {
   energy: number;
   /** 0..1, short-term: how comfortable he is with being petted right now. Not saved. */
   comfort: number;
-  /** Long-term bond with the player. Saved. (The friendship rules arrive in Phase 2e.) */
+  /** Long-term bond with the player, in friendship points (see systems/Friendship). Saved. */
   friendship: number;
+  /** 0 = full, 1 = very hungry. Rises while the game is played, never while it is closed. Saved. */
+  hunger: number;
+  /** 0..1, never below a floor. Saved. */
+  happiness: number;
 }
 
 const states = new Map<string, CatState>();
@@ -25,7 +29,7 @@ const states = new Map<string, CatState>();
 export function getCatState(catId: string, defaults: Pick<CatState, 'x' | 'y' | 'energy'>): CatState {
   let s = states.get(catId);
   if (!s) {
-    s = { facing: 1, comfort: 0, friendship: 0, ...defaults };
+    s = { facing: 1, comfort: 0, friendship: 0, hunger: 0.3, happiness: 0.7, ...defaults };
     states.set(catId, s);
   }
   return s;

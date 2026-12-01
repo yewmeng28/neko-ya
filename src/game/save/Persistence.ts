@@ -1,5 +1,6 @@
 import { OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { allCatStates, setCatState } from '../state/catState';
+import { getBowls, setBowls } from '../state/worldState';
 import { pointInRect } from '../systems/geometry';
 import { emptySave, parseSave, SAVE_VERSION, type SaveData } from './SaveSchema';
 import type { KeyValueStore } from './stores';
@@ -17,8 +18,18 @@ export function snapshotSave(now = Date.now()): SaveData {
   const save = emptySave(now);
   for (const [id, s] of allCatStates()) {
     // Rounded, so tiny continuous drifts (energy ticking down) are not mistaken for changes worth writing.
-    save.cats[id] = { x: Math.round(s.x), y: Math.round(s.y), facing: s.facing, energy: round2(s.energy), friendship: round2(s.friendship) };
+    save.cats[id] = {
+      x: Math.round(s.x),
+      y: Math.round(s.y),
+      facing: s.facing,
+      energy: round2(s.energy),
+      friendship: round2(s.friendship),
+      hunger: round2(s.hunger),
+      happiness: round2(s.happiness),
+    };
   }
+  const bowls = getBowls();
+  save.world = { bowls: { food: round2(bowls.food), water: round2(bowls.water) } };
   return save;
 }
 
@@ -26,9 +37,13 @@ export function snapshotSave(now = Date.now()): SaveData {
 export function applySave(save: SaveData, defaultsFor: (catId: string) => { x: number; y: number }): void {
   for (const [id, c] of Object.entries(save.cats)) {
     const spot = walkable(c.x, c.y) ? { x: c.x, y: c.y } : defaultsFor(id);
-    setCatState(id, { ...spot, facing: c.facing, energy: c.energy, friendship: c.friendship, comfort: 0 });
+    setCatState(id, { ...spot, facing: c.facing, energy: c.energy, friendship: c.friendship, hunger: c.hunger, happiness: c.happiness, comfort: 0 });
   }
+  setBowls(save.world.bowls);
 }
+
+/** What counts as "changed": everything but the timestamp. */
+const fingerprint = (s: SaveData): string => JSON.stringify({ cats: s.cats, world: s.world });
 
 export type SaveStatus = 'fresh' | 'loaded' | 'migrated' | 'unreadable' | 'storage-error';
 
@@ -79,13 +94,13 @@ export class Persistence {
       this.lastError = e instanceof Error ? e.message : String(e);
     }
     // What is now in memory is what is on disk (or there is nothing to write yet).
-    this.lastJson = JSON.stringify(snapshotSave(0).cats);
+    this.lastJson = fingerprint(snapshotSave(0));
   }
 
   /** Write the save if anything changed since the last write. Never throws. */
   async flush(): Promise<void> {
     const snapshot = snapshotSave(this.now());
-    const json = JSON.stringify(snapshot.cats);
+    const json = fingerprint(snapshot);
     if (json === this.lastJson || Object.keys(snapshot.cats).length === 0) return;
     try {
       await this.store.set(SAVE_KEY, snapshot);

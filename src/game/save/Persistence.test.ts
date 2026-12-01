@@ -3,34 +3,47 @@ import { applySave, Persistence, snapshotSave } from './Persistence';
 import { SAVE_VERSION } from './SaveSchema';
 import { MemoryStore, type KeyValueStore } from './stores';
 import { getCatState, resetCatStates } from '../state/catState';
+import { getBowls, resetWorldState } from '../state/worldState';
 import { MOCHI_START, OBSTACLES } from '../data/cafeLayout';
 
 const DEFAULTS = () => ({ x: MOCHI_START.x, y: MOCHI_START.y });
 const make = (store: KeyValueStore = new MemoryStore(), now = () => 1_000_000) => new Persistence(store, DEFAULTS, now);
 const mochi = () => getCatState('mochi', { x: MOCHI_START.x, y: MOCHI_START.y, energy: 0.8 });
 
-beforeEach(resetCatStates);
+beforeEach(() => {
+  resetCatStates();
+  resetWorldState();
+});
 
 describe('snapshot and apply', () => {
   it('round-trips the saved fields and leaves comfort out', () => {
     const s = mochi();
-    Object.assign(s, { x: 120.4, y: 400.6, facing: -1, energy: 0.4567, friendship: 2.5, comfort: 0.9 });
+    Object.assign(s, { x: 120.4, y: 400.6, facing: -1, energy: 0.4567, friendship: 2.5, comfort: 0.9, hunger: 0.6789, happiness: 0.3 });
+    getBowls().food = 0.456;
     const save = snapshotSave(42);
     expect(save).toEqual({
       version: SAVE_VERSION,
       savedAt: 42,
-      cats: { mochi: { x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5 } },
+      cats: { mochi: { x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, hunger: 0.68, happiness: 0.3 } },
+      world: { bowls: { food: 0.46, water: 1 } },
     });
     expect(JSON.stringify(save)).not.toContain('comfort');
 
     resetCatStates();
+    resetWorldState();
     applySave(save, DEFAULTS);
-    expect(mochi()).toEqual({ x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, comfort: 0 });
+    expect(mochi()).toEqual({ x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, comfort: 0, hunger: 0.68, happiness: 0.3 });
+    expect(getBowls()).toEqual({ food: 0.46, water: 1 });
   });
 
   it('puts a cat back on his default spot if the saved one is no longer somewhere he can stand', () => {
     const table = OBSTACLES[0];
-    const save = { version: SAVE_VERSION, savedAt: 1, cats: { mochi: { x: table.x + 5, y: table.y + 5, facing: 1 as const, energy: 0.3, friendship: 1 } } };
+    const save = {
+      version: SAVE_VERSION,
+      savedAt: 1,
+      cats: { mochi: { x: table.x + 5, y: table.y + 5, facing: 1 as const, energy: 0.3, friendship: 1, hunger: 0.5, happiness: 0.5 } },
+      world: { bowls: { food: 1, water: 1 } },
+    };
     applySave(save, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y, energy: 0.3, friendship: 1 });
     resetCatStates();
@@ -59,6 +72,45 @@ describe('Persistence', () => {
     await second.init();
     expect(second.status).toBe('loaded');
     expect(mochi()).toMatchObject({ x: 100, y: 500, facing: -1, energy: 0.2, friendship: 3 });
+  });
+
+  it('restores hunger, happiness and the bowls from an earlier session', async () => {
+    const store = new MemoryStore();
+    const first = make(store);
+    await first.init();
+    Object.assign(mochi(), { hunger: 0.77, happiness: 0.33 });
+    getBowls().food = 0.2;
+    getBowls().water = 0.6;
+    await first.flush();
+
+    resetCatStates();
+    resetWorldState();
+    await make(store).init();
+    expect(mochi()).toMatchObject({ hunger: 0.77, happiness: 0.33 });
+    expect(getBowls()).toEqual({ food: 0.2, water: 0.6 });
+  });
+
+  it('loads an old version-1 save from storage and upgrades it, noting that it did', async () => {
+    const store = new MemoryStore();
+    await store.set('save', { version: 1, savedAt: 1, cats: { mochi: { x: 100, y: 500, facing: -1, energy: 0.2, friendship: 3 } } });
+    const p = make(store);
+    await p.init();
+    expect(p.status).toBe('migrated');
+    expect(mochi()).toMatchObject({ x: 100, y: 500, friendship: 3, hunger: 0.3, happiness: 0.7 });
+    expect(getBowls()).toEqual({ food: 1, water: 1 });
+  });
+
+  it('refilling a bowl counts as a change worth saving', async () => {
+    const store = new MemoryStore();
+    const p = make(store);
+    await p.init();
+    mochi();
+    await p.flush();
+    const writes = store.data.get('save') as { world: { bowls: { food: number } } };
+    expect(writes.world.bowls.food).toBe(1);
+    getBowls().food = 0.4;
+    await p.flush();
+    expect((store.data.get('save') as { world: { bowls: { food: number } } }).world.bowls.food).toBe(0.4);
   });
 
   it('survives garbage in storage: starts fresh, and says why', async () => {

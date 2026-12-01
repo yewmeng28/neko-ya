@@ -3,8 +3,11 @@
  *
  * Every save carries a `version`. When the format changes, bump SAVE_VERSION and add a migration from the
  * old version to the next, so older saves (including ones a player exports and imports later) keep working.
+ *
+ *   v1  cats: position, facing, energy, friendship
+ *   v2  cats gain hunger and happiness; the save gains the café's bowls
  */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** What is remembered about one cat between visits. Short-term state (comfort) is deliberately not saved. */
 export interface SavedCat {
@@ -14,8 +17,17 @@ export interface SavedCat {
   facing: 1 | -1;
   /** 0..1 */
   energy: number;
-  /** Long-term bond. The friendship system itself arrives in Phase 2e; the field is saved from the start. */
+  /** Long-term bond, in friendship points (see systems/Friendship). */
   friendship: number;
+  /** 0..1, 0 = full, 1 = very hungry. */
+  hunger: number;
+  /** 0..1 */
+  happiness: number;
+}
+
+export interface SavedWorld {
+  /** 0..1 each: how full the food and water bowls are. */
+  bowls: { food: number; water: number };
 }
 
 export interface SaveData {
@@ -23,6 +35,7 @@ export interface SaveData {
   /** Milliseconds since the epoch when it was written. */
   savedAt: number;
   cats: Record<string, SavedCat>;
+  world: SavedWorld;
 }
 
 export type ParseResult =
@@ -33,16 +46,33 @@ type Raw = Record<string, unknown>;
 
 /**
  * Migrations, keyed by the version they upgrade FROM: `MIGRATIONS[1]` turns a v1 save into a v2 save.
- * Empty while the current version is the first.
  */
 export type Migrations = Record<number, (data: Raw) => Raw>;
-export const MIGRATIONS: Migrations = {};
+export const MIGRATIONS: Migrations = {
+  // v1 -> v2: cats gain hunger and happiness (a comfortably fed, fairly happy cat), and the bowls start full.
+  1: (data) => {
+    const cats: Raw = {};
+    if (typeof data.cats === 'object' && data.cats !== null && !Array.isArray(data.cats)) {
+      for (const [id, c] of Object.entries(data.cats as Raw)) {
+        cats[id] = typeof c === 'object' && c !== null ? { hunger: 0.3, happiness: 0.7, ...(c as Raw) } : c;
+      }
+    }
+    return { ...data, cats, world: data.world ?? { bowls: { food: 1, water: 1 } } };
+  },
+};
 
-export const emptySave = (now = Date.now()): SaveData => ({ version: SAVE_VERSION, savedAt: now, cats: {} });
+export const emptySave = (now = Date.now()): SaveData => ({
+  version: SAVE_VERSION,
+  savedAt: now,
+  cats: {},
+  world: { bowls: { food: 1, water: 1 } },
+});
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+const CAT_NUMBERS = ['x', 'y', 'energy', 'friendship', 'hunger', 'happiness'] as const;
 
 /**
  * Check, migrate and tidy an unknown value into SaveData, or explain what is wrong in plain words
@@ -78,7 +108,9 @@ export function parseSave(
   const errors: string[] = [];
   if (!isNum(data.savedAt)) errors.push('The save has no valid "savedAt" time.');
   if (!isObject(data.cats)) errors.push('The save has no "cats" section.');
-  if (errors.length) return { ok: false, errors };
+  const bowls = isObject(data.world) && isObject(data.world.bowls) ? data.world.bowls : null;
+  if (!bowls || !isNum(bowls.food) || !isNum(bowls.water)) errors.push('The save has no valid "world" section (the food and water bowls).');
+  if (errors.length || !bowls) return { ok: false, errors };
 
   const cats: Record<string, SavedCat> = {};
   for (const [id, c] of Object.entries(data.cats as Raw)) {
@@ -86,7 +118,7 @@ export function parseSave(
       errors.push(`Cat "${id}" is not an object.`);
       continue;
     }
-    const problems = (['x', 'y', 'energy', 'friendship'] as const).filter((k) => !isNum(c[k]));
+    const problems = CAT_NUMBERS.filter((k) => !isNum(c[k]));
     if (problems.length) {
       errors.push(`Cat "${id}" has missing or invalid: ${problems.join(', ')}.`);
       continue;
@@ -97,9 +129,20 @@ export function parseSave(
       facing: c.facing === -1 ? -1 : 1,
       energy: clamp01(c.energy as number),
       friendship: Math.max(0, c.friendship as number),
+      hunger: clamp01(c.hunger as number),
+      happiness: clamp01(c.happiness as number),
     };
   }
   if (errors.length) return { ok: false, errors };
 
-  return { ok: true, data: { version: currentVersion, savedAt: data.savedAt as number, cats }, migratedFrom };
+  return {
+    ok: true,
+    data: {
+      version: currentVersion,
+      savedAt: data.savedAt as number,
+      cats,
+      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) } },
+    },
+    migratedFrom,
+  };
 }

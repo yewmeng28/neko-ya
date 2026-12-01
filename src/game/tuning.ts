@@ -72,6 +72,32 @@ export interface PersonalityConfig {
   pullAwayThreshold: number;
 }
 
+/**
+ * Hunger and happiness. Both only change while the game is being played, never while it is closed, and
+ * neither is ever punishing: hunger just makes a cat seek his bowl and want to play a little less, and
+ * happiness never falls below a floor. Levels run 0..1 (hunger 0 = full, 1 = very hungry).
+ */
+export interface NeedsConfig {
+  hungerPerSec: number;
+  happinessDecayPerSec: number;
+  /** Happiness never drops below this, however long he is left alone. */
+  happinessFloor: number;
+  /** A meal from the bowl, a treat, and what petting and a drink do for his mood. */
+  eatRelief: number;
+  treatRelief: number;
+  treatHappiness: number;
+  treatCooldownMs: number;
+  /** Friendship points a favourite treat is worth. */
+  treatFriendship: number;
+  pettingHappinessPerSec: number;
+  drinkHappiness: number;
+  /** From about here a cat starts heading for the food bowl. */
+  hungryAt: number;
+  /** How much of a full bowl a meal / a drink takes. */
+  foodPerMeal: number;
+  waterPerDrink: number;
+}
+
 /** How petting earns friendship (see Friendship). */
 export interface FriendshipConfig {
   /** Points for one heart. There are five hearts. */
@@ -104,6 +130,11 @@ export interface AutonomyConfig {
   gainSleepPerSec: number;
   /** After being touched he stays put this long before going back to his own business. */
   busyGraceMs: number;
+  /** How long a meal and a drink take, and how keen a hungry cat is to go to his bowl (weights, like walk and sleep). */
+  eatMs: number;
+  drinkMs: number;
+  eatWeight: number;
+  drinkWeight: number;
 }
 
 /**
@@ -163,6 +194,21 @@ export const TUNING = {
     grabTimeScale: 2.6,
     pullAwayThreshold: 0.15,
   } satisfies PersonalityConfig,
+  needs: {
+    hungerPerSec: 0.0011, // about 15 minutes of play from full to very hungry
+    happinessDecayPerSec: 0.0015,
+    happinessFloor: 0.25,
+    eatRelief: 0.45,
+    treatRelief: 0.25,
+    treatHappiness: 0.12,
+    treatCooldownMs: 8000,
+    treatFriendship: 2,
+    pettingHappinessPerSec: 0.012,
+    drinkHappiness: 0.02,
+    hungryAt: 0.55,
+    foodPerMeal: 0.15,
+    waterPerDrink: 0.08,
+  } satisfies NeedsConfig,
   friendship: {
     pointsPerHeart: 30,
     perSec: 0.5,
@@ -183,5 +229,9 @@ export const TUNING = {
     drainWalkPerSec: 0.03,
     gainSleepPerSec: 0.07,
     busyGraceMs: 1500,
+    eatMs: 5000,
+    drinkMs: 3000,
+    eatWeight: 4,
+    drinkWeight: 0.3,
   } satisfies AutonomyConfig,
 } as const;

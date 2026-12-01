@@ -7,7 +7,7 @@ describe('cat state', () => {
 
   it('is created from the defaults the first time', () => {
     const s = getCatState('mochi', { x: 180, y: 340, energy: 0.8 });
-    expect(s).toEqual({ x: 180, y: 340, energy: 0.8, facing: 1, comfort: 0, friendship: 0 });
+    expect(s).toEqual({ x: 180, y: 340, energy: 0.8, facing: 1, comfort: 0, friendship: 0, hunger: 0.3, happiness: 0.7 });
   });
 
   it('is the same object afterwards, so changes survive scene changes', () => {
