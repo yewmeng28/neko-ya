@@ -5,3 +5,7 @@ dist/
 .idea/
 .vite/
 .preview/
+
+# Local settings, including the Supabase anon key (see docs/cloud.env.example)
+.env.local
+.env.*.local

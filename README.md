@@ -36,6 +36,7 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **A purr that follows your touch**, synthesised live: a whisper at first, deeper as he enjoys it, fading out naturally.
 - **Comfort and the belly rub:** once he's comfortable he may roll onto his back. Rub his belly for stronger purring and wiggling paws, and he rolls back when you stop.
 - **Automatic saving:** progress is written to your device (IndexedDB) every few seconds and whenever you leave the page, in a versioned format so old saves keep working after updates. Close the app and he's where you left him.
+- **Online saving (optional):** play as a guest or add an email so your cats follow you to another phone. It switches on when the build has Supabase settings, never overwrites silently (it asks "this device or the cloud?" on a conflict), and the game works fully without it. Export and import a save file any time. Setup: [`docs/CLOUD.md`](docs/CLOUD.md).
 - **Needs, without pressure:** cats get a little hungrier and a little less happy as you play (never while the app is closed, and never past a floor). A hungry cat heads for the food bowl on his own and eats; any cat may stop for a drink. **Tap a bowl in the café to refill it, free.** In the play screen, give a **favourite treat** (Mochi: tuna, Yuki: salmon, Kuro: chicken) to fill his tummy, cheer him up and earn extra friendship. A happy cat warms up to petting faster.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy.
 
@@ -90,6 +91,14 @@ src/game/
   scenes/     Boot, Preload, MainMenu, Cafe, Play (+ a dev-only animation gallery)
   state/      cat state that outlives a scene (comfort, energy, position)
   save/       the versioned save format and migrations, IndexedDB storage and autosave
+```
+
+Outside `src/game/`:
+
+```text
+src/cloud/    online saving: a generic Supabase client and sync engine (no game code) plus Neko-ya's save adapter
+src/ui/       the account & saves overlay
+supabase/     database migrations (register Neko-ya in the shared project)
   debug/      the ?debug overlay
 ```
 
