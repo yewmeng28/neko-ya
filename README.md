@@ -115,3 +115,13 @@ Game logic is kept separate from Phaser, so the important parts (petting recogni
 - [`docs/AUDIO.md`](docs/AUDIO.md): using real cat recordings instead of the synthesised sounds.
 
 All art and sound are currently placeholders made for this project (frames drawn as text, audio synthesised in code), so there are no third-party assets to attribute yet.
+
+## Credits
+
+The purr and meow recordings are from Wikimedia Commons:
+
+- Purr: "Whiskers' purr edit" by Adam Cuerden, edited by X! (public domain).
+- Meow: "Meow of a pleading cat" by Heismark (public domain).
+- Meow: "Meow" by Dcrosby (English Wikipedia), licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The processed copy in `public/audio/` stays under the same licence.
+
+Full source links and licences: [`assets-src/audio/README.md`](assets-src/audio/README.md).

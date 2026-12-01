@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "purr": "purr.wav",
+  "meows": [
+    "meow-1.wav",
+    "meow-2.wav"
+  ],
+  "chirps": []
+}
