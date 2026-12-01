@@ -53,6 +53,35 @@ export interface ComfortConfig {
   rubIntensity: number;
 }
 
+/** How personality shows up while petting (see PetBehaviour). Times in milliseconds. */
+export interface PersonalityConfig {
+  /** A shy cat backs away from a touch: this long in all (walk away, watch, walk back). */
+  waryMs: number;
+  /** ...walking away for the first part and walking back for the last part. */
+  waryAwayMs: number;
+  waryBackMs: number;
+  /** A cat does not flinch again within this long. */
+  flinchCooldownMs: number;
+  /** A mischievous cat runs off to play for this long, and not again within the cooldown. */
+  playMs: number;
+  mischiefCooldownMs: number;
+  /** A finger-grab lasts this long, with the paws wiggling this much faster. */
+  grabMs: number;
+  grabTimeScale: number;
+  /** Shy cats pull their paws away from a touch unless shyness x (1 - trust) is below this. */
+  pullAwayThreshold: number;
+}
+
+/** How petting earns friendship (see Friendship). */
+export interface FriendshipConfig {
+  /** Points for one heart. There are five hearts. */
+  pointsPerHeart: number;
+  /** Points earned per second of petting at full intensity. */
+  perSec: number;
+  /** Petting must be at least this intense to count. */
+  minIntensity: number;
+}
+
 /** Autonomous behaviour constants (see Autonomy). Times in milliseconds, speeds in canvas px/s. */
 export interface AutonomyConfig {
   walkSpeed: number;
@@ -123,6 +152,22 @@ export const TUNING = {
     unrollComfort: 0.25,
     rubIntensity: 0.3,
   } satisfies ComfortConfig,
+  personality: {
+    waryMs: 1700,
+    waryAwayMs: 450,
+    waryBackMs: 500,
+    flinchCooldownMs: 6000,
+    playMs: 1200,
+    mischiefCooldownMs: 12000,
+    grabMs: 1200,
+    grabTimeScale: 2.6,
+    pullAwayThreshold: 0.15,
+  } satisfies PersonalityConfig,
+  friendship: {
+    pointsPerHeart: 30,
+    perSec: 0.5,
+    minIntensity: 0.2,
+  } satisfies FriendshipConfig,
   autonomy: {
     walkSpeed: 26,
     sitMinMs: 3000,
