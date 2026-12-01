@@ -38,6 +38,7 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **Automatic saving:** progress is written to your device (IndexedDB) every few seconds and whenever you leave the page, in a versioned format so old saves keep working after updates. Close the app and he's where you left him.
 - **Online saving (optional):** play as a guest or add an email so your cats follow you to another phone. It switches on when the build has Supabase settings, never overwrites silently (it asks "this device or the cloud?" on a conflict), and the game works fully without it. Export and import a save file any time. Setup: [`docs/CLOUD.md`](docs/CLOUD.md).
 - **Needs, without pressure:** cats get a little hungrier and a little less happy as you play (never while the app is closed, and never past a floor). A hungry cat heads for the food bowl on his own and eats; any cat may stop for a drink. **Tap a bowl in the café to refill it, free.** In the play screen, give a **favourite treat** (Mochi: tuna, Yuki: salmon, Kuro: chicken) to fill his tummy, cheer him up and earn extra friendship. A happy cat warms up to petting faster.
+- **The feather wand:** in the play screen, switch on the wand and drag a feather around. A cat watches a still feather but gets excited by a moving one, chases it, and pounces with a hop when you flick it near him. Playful cats (Mochi, Kuro) join in readily, a shy cat who doesn't trust you yet hardly at all, and Mochi's favourite toy is the wand, so it counts for more. Chasing tires him until he curls up to rest (never a penalty). Each pounce cheers him up and earns a little friendship.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy. The cats move differently: Kuro is quick and roams the whole café, Mochi trots about around his rug, Yuki strolls slowly and stays near her window. Each walk varies a little, they start their day at different moments, and they pick destinations away from each other, so they don't move as a pack.
 
 Next up (Phase 2): playing with toys (the feather wand), friendship rewards, a cat profile panel and the navigation bar.
@@ -51,6 +52,7 @@ Next up (Phase 2): playing with toys (the feather wand), friendship rewards, a c
 | Drag over his head, chin or back | Petting. He relaxes, kneads and purrs |
 | Keep going | He may roll onto his back. Rub his belly |
 | Tap **treat** | Give his favourite treat (when he's calm) |
+| Tap **wand**, then drag | Play with the feather instead of petting |
 | Tap **← café** | Back to the café, where he carries on with his day |
 | Tap a bowl in the café | Refill the food or water |
 

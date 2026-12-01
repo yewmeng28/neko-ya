@@ -106,6 +106,19 @@ export class PettingController {
     return this.scene.time.now < this.heldUntil;
   }
 
+  /** Stop reacting to touches altogether (wand mode: the finger moves a toy, not a hand). `resume` undoes it. */
+  suspend(): void {
+    this.heldUntil = Infinity;
+    this.system.up(this.scene.time.now);
+    audio.setPurr(0);
+  }
+
+  resume(): void {
+    this.heldUntil = -Infinity;
+    this.lastUpdateAt = null;
+    this.requested = ''; // ask for whatever the behaviour wants again
+  }
+
   /** A good moment to give a treat: he is calm and not being touched. */
   canTreat(): boolean {
     return !this.holding && this.phase === 'idle' && !this.last.touching;

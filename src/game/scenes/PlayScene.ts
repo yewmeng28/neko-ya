@@ -6,7 +6,8 @@ import { CatSprite } from '../entities/CatSprite';
 import { ensureHeartTexture, HEART_KEY, PettingController } from '../systems/PettingController';
 import type { PetReaction } from '../systems/PetBehaviour';
 import { addPoints, heartsOf, SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
-import { afterTreat, tickNeeds } from '../systems/Needs';
+import { afterPlay, afterTreat, tickNeeds } from '../systems/Needs';
+import { pounceReward, ToyPlay } from '../systems/ToyPlay';
 import { startBlinking } from '../systems/blink';
 import { audio } from '../audio/audio';
 import { catStateFor } from '../state/catState';
@@ -21,7 +22,10 @@ const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
  * so the zoom lands on this screen without a jump. Always a whole number, so the pixels stay crisp.
  */
 export const PLAY_CAT_SCALE = 6;
+/** How far in from the screen edges the cat may walk while playing. */
+const PLAY_MIN_X = 100;
 const TREAT_KEY = 'fx:treat';
+const FEATHER_KEY = 'fx:feather';
 const FEET = { x: LOGICAL_WIDTH / 2, y: 430 };
 
 /** A small fish, drawn in code (11x5). */
@@ -37,6 +41,24 @@ function ensureTreatTexture(scene: Phaser.Scene): void {
     }),
   );
   g.generateTexture(TREAT_KEY, 11, 5);
+  g.destroy();
+}
+
+/** The feather wand: a pink plume on a stick (9x22), drawn in code. */
+function ensureFeatherTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists(FEATHER_KEY)) return;
+  const plume = ['....o....', '...oco...', '..opcpo..', '.opppppo.', '.opppcpo.', '..opppo..', '...opo...', '....w....'];
+  const rows = [...plume, ...Array.from({ length: 14 }, () => '....w....')];
+  const colours: Record<string, number> = { o: PAL.outline, p: PAL.dustyPink, c: PAL.cream, w: PAL.walnut };
+  const g = scene.add.graphics();
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch === '.') return;
+      g.fillStyle(colours[ch], 1);
+      g.fillRect(x, y, 1, 1);
+    }),
+  );
+  g.generateTexture(FEATHER_KEY, 9, rows.length);
   g.destroy();
 }
 
@@ -59,6 +81,20 @@ export class PlayScene extends Phaser.Scene {
   private fullFill!: Phaser.GameObjects.Rectangle;
   private treatButton!: Phaser.GameObjects.Container;
   private nextTreatAt = 0;
+  private wandButton!: Phaser.GameObjects.Container;
+  private wandLabel!: Phaser.GameObjects.Text;
+  private feather!: Phaser.GameObjects.Image;
+  private toyPlay = new ToyPlay(TUNING.play);
+  /** Wand mode: the finger moves a feather and the cat plays with it, instead of being petted. */
+  private wandMode = false;
+  private fingerDown = false;
+  private fingerX = 0;
+  private fingerY = 0;
+  private lastFingerAt = 0;
+  /** How fast the finger is moving the feather, px/s (smoothed). */
+  private toySpeed = 0;
+  private wandAnim = '';
+  private hop = { h: 0 };
   private hint!: Phaser.GameObjects.Text;
   private heartIcons: Phaser.GameObjects.Image[] = [];
   private debug: DebugOverlay | null = null;
@@ -72,6 +108,12 @@ export class PlayScene extends Phaser.Scene {
     this.catId = data?.catId ?? 'mochi';
     this.heartIcons = []; // see CafeScene.init: a restarted scene keeps its fields
     this.nextTreatAt = 0;
+    this.toyPlay = new ToyPlay(TUNING.play);
+    this.wandMode = false;
+    this.fingerDown = false;
+    this.toySpeed = 0;
+    this.wandAnim = '';
+    this.hop = { h: 0 };
     this.leaving = false;
     this.debug = null;
   }
@@ -99,6 +141,8 @@ export class PlayScene extends Phaser.Scene {
 
     this.setupInput();
     this.drawHud();
+    ensureFeatherTexture(this);
+    this.feather = this.add.image(0, 0, FEATHER_KEY).setOrigin(0.5, 0.2).setScale(4).setDepth(920).setVisible(false);
 
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
@@ -120,11 +164,28 @@ export class PlayScene extends Phaser.Scene {
     const st = catStateFor(this.catId);
     Object.assign(st, tickNeeds(st, Math.min(delta, 250), TUNING.needs));
     this.petting.update(time);
+    if (this.wandMode) this.updateWand(Math.min(delta, 250));
     this.happyFill.width = Math.max(1, 140 * st.happiness);
     this.fullFill.width = Math.max(1, 140 * (1 - st.hunger));
     this.treatButton.setAlpha(this.petting.canTreat() && this.time.now >= this.nextTreatAt ? 1 : 0.45);
     this.refreshHearts();
     this.debug?.update();
+  }
+
+  private endTouch(): void {
+    this.fingerDown = false;
+    this.petting.end();
+  }
+
+  /** The finger moves the feather; how fast it moves is what the cat reacts to. */
+  private moveFinger(pointer: Phaser.Input.Pointer): void {
+    const now = this.time.now;
+    const dt = Math.max(1, now - this.lastFingerAt);
+    const dist = Math.hypot(pointer.worldX - this.fingerX, pointer.worldY - this.fingerY);
+    this.toySpeed += ((dist / dt) * 1000 - this.toySpeed) * Math.min(1, dt / 80);
+    this.fingerX = pointer.worldX;
+    this.fingerY = pointer.worldY;
+    this.lastFingerAt = now;
   }
 
   /** Warm wall, plank floor, a rug, a window and a bit of furniture. Backdrop pixels are 3x; the cat is 6x. */
@@ -148,16 +209,33 @@ export class PlayScene extends Phaser.Scene {
   private setupInput(): void {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.leaving) return;
+      if (this.wandMode) {
+        // In wand mode a touch on the play area grabs the feather (a touch on a button is just that button).
+        if (over.some((o) => o.getData('ui'))) return;
+        this.fingerDown = true;
+        this.toySpeed = 0;
+        this.lastFingerAt = this.time.now;
+        this.fingerX = pointer.worldX;
+        this.fingerY = pointer.worldY;
+        this.hint.setVisible(false);
+        return;
+      }
       const cat = over.find((o): o is CatSprite => o instanceof CatSprite);
       if (!cat) return;
       cat.lookToward(pointer.worldX);
       this.petting.begin(cat, pointer);
       this.hint.setVisible(false);
     });
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => this.petting.move(pointer));
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (this.wandMode) {
+        if (this.fingerDown) this.moveFinger(pointer);
+        return;
+      }
+      this.petting.move(pointer);
+    });
     // 'pointerup' also fires when the finger is released outside the canvas; 'gameout' covers leaving it mid-drag.
-    this.input.on('pointerup', () => this.petting.end());
-    this.input.on('gameout', () => this.petting.end());
+    this.input.on('pointerup', () => this.endTouch());
+    this.input.on('gameout', () => this.endTouch());
   }
 
   private drawHud(): void {
@@ -199,25 +277,35 @@ export class PlayScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hint, alpha: 0.4, duration: 800, yoyo: true, repeat: -1 });
 
     // Back to the café. Bottom-left, where a thumb rests, and well clear of the home-indicator edge.
-    const bx = 74;
+    const bx = 48;
     const by = 596;
     const back = this.add.container(bx, by).setDepth(900);
     back.add([
-      this.add.rectangle(0, 0, 120, 40, PAL.terracotta).setStrokeStyle(2, PAL.outline),
-      this.add.text(0, 0, '← café', { fontFamily: 'monospace', fontSize: '16px', color: css(PAL.cream) }).setOrigin(0.5),
+      this.add.rectangle(0, 0, 80, 40, PAL.terracotta).setStrokeStyle(2, PAL.outline),
+      this.add.text(0, 0, '← café', { fontFamily: 'monospace', fontSize: '13px', color: css(PAL.cream) }).setOrigin(0.5),
     ]);
-    back.setSize(120, 40).setInteractive();
+    back.setData('ui', true);
+    back.setSize(80, 40).setInteractive();
     back.on('pointerup', () => this.leave());
 
     // His favourite treat. Bottom-right; dimmed while he is busy or the last one was just now.
     const treat = catDef(this.catId).favourite.treat;
-    this.treatButton = this.add.container(272, by).setDepth(900);
+    this.treatButton = this.add.container(280, by).setDepth(900);
     this.treatButton.add([
-      this.add.rectangle(0, 0, 148, 40, PAL.sage).setStrokeStyle(2, PAL.outline),
-      this.add.text(0, 0, `treat: ${treat}`, { fontFamily: 'monospace', fontSize: '14px', color: css(PAL.cream) }).setOrigin(0.5),
+      this.add.rectangle(0, 0, 140, 40, PAL.sage).setStrokeStyle(2, PAL.outline),
+      this.add.text(0, 0, `treat: ${treat}`, { fontFamily: 'monospace', fontSize: '13px', color: css(PAL.cream) }).setOrigin(0.5),
     ]);
-    this.treatButton.setSize(148, 40).setInteractive();
+    this.treatButton.setData('ui', true);
+    this.treatButton.setSize(140, 40).setInteractive();
     this.treatButton.on('pointerup', () => this.giveTreat());
+
+    // The feather wand. A toggle: while it is on, dragging a finger plays instead of petting.
+    this.wandButton = this.add.container(150, by).setDepth(900);
+    this.wandLabel = this.add.text(0, 0, 'wand', { fontFamily: 'monospace', fontSize: '13px', color: css(PAL.cream) }).setOrigin(0.5);
+    this.wandButton.add([this.add.rectangle(0, 0, 76, 40, PAL.dustyPink).setStrokeStyle(2, PAL.outline).setName('wandBg'), this.wandLabel]);
+    this.wandButton.setData('ui', true);
+    this.wandButton.setSize(76, 40).setInteractive();
+    this.wandButton.on('pointerup', () => this.toggleWand());
   }
 
   /**
@@ -252,6 +340,100 @@ export class PlayScene extends Phaser.Scene {
       this.pop('yum!');
       if (heartsOf(st.friendship, TUNING.friendship).hearts > before) this.celebrateHeart();
     });
+  }
+
+  /** Turn wand mode on or off. Only on when he is calm and not being touched. */
+  private toggleWand(): void {
+    if (this.leaving) return;
+    const bg = this.wandButton.getByName('wandBg') as Phaser.GameObjects.Rectangle;
+    if (!this.wandMode) {
+      if (!this.petting.canTreat()) return;
+      this.wandMode = true;
+      this.petting.suspend();
+      this.wandLabel.setText('put away');
+      bg.setFillStyle(PAL.terracotta);
+      this.hint.setText('drag the feather').setVisible(true);
+    } else {
+      this.wandMode = false;
+      this.fingerDown = false;
+      this.feather.setVisible(false);
+      this.tweens.killTweensOf(this.hop);
+      this.hop.h = 0;
+      this.cat.y = FEET.y;
+      this.cat.lift = 0;
+      this.wandAnim = '';
+      this.petting.resume();
+      this.wandLabel.setText('wand');
+      bg.setFillStyle(PAL.dustyPink);
+      this.hint.setText('drag to pet').setVisible(true);
+    }
+  }
+
+  /** One frame of wand play: move the feather, let the cat react, act it out, and pay out the rewards. */
+  private updateWand(dt: number): void {
+    const cat = this.cat;
+    const def = catDef(this.catId);
+    const st = catStateFor(this.catId);
+    if (this.time.now - this.lastFingerAt > 80) this.toySpeed *= Math.exp(-dt / 150); // a finger that has stopped is not fast
+
+    const toy = this.fingerDown ? { x: this.fingerX, speed: this.toySpeed, height: Math.max(0, FEET.y - this.fingerY) } : null;
+    const out = this.toyPlay.update(dt, toy, {
+      x: cat.x,
+      energy: st.energy,
+      activity: def.traits.activity,
+      shyness: def.traits.shyness,
+      trust: trustOf(st.friendship, TUNING.friendship),
+      minX: PLAY_MIN_X,
+      maxX: LOGICAL_WIDTH - PLAY_MIN_X,
+    });
+
+    cat.x = Phaser.Math.Clamp(cat.x + (out.vx * dt) / 1000, PLAY_MIN_X, LOGICAL_WIDTH - PLAY_MIN_X);
+    if (out.facing) cat.setFacing(out.facing);
+    st.energy = Math.min(1, Math.max(0, st.energy - out.energyCost));
+
+    // Resting when worn out (he curls up), walking while chasing or pouncing, otherwise watching.
+    // His legs move whenever he is actually moving, not just when he has decided to chase (he slows down as he arrives).
+    const anim = out.phase === 'tired' ? 'sleep' : out.phase === 'pounce' || Math.abs(out.vx) > 8 ? 'walk' : 'idle';
+    if (anim !== this.wandAnim) {
+      this.wandAnim = anim;
+      cat.playAnim(anim);
+    }
+    cat.anims.timeScale = Math.abs(out.vx) > 8 ? Math.min(2.2, Math.max(0.6, Math.abs(out.vx) / 40)) : 1;
+
+    this.feather.setVisible(this.fingerDown).setPosition(Math.round(this.fingerX), Math.round(this.fingerY));
+    if (out.pounce) this.pounce(out.hop);
+    if (out.tiredNow) this.pop('zzz');
+  }
+
+  /** A pounce: a hop (with his shadow staying on the floor), a chirp, and the reward. */
+  private pounce(height: number): void {
+    const cat = this.cat;
+    const def = catDef(this.catId);
+    const st = catStateFor(this.catId);
+    this.tweens.add({
+      targets: this.hop,
+      h: height,
+      duration: 170,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+      onUpdate: () => {
+        cat.y = FEET.y - this.hop.h;
+        cat.lift = this.hop.h;
+      },
+      onComplete: () => {
+        this.hop.h = 0;
+        cat.y = FEET.y;
+        cat.lift = 0;
+      },
+    });
+
+    const reward = pounceReward(def.favourite.toy, TUNING.play);
+    const before = heartsOf(st.friendship, TUNING.friendship).hearts;
+    Object.assign(st, afterPlay(st, reward.happiness, TUNING.play.pounceHunger));
+    st.friendship = addPoints(st.friendship, reward.friendship, TUNING.friendship);
+    audio.chirp();
+    this.pop('!');
+    if (heartsOf(st.friendship, TUNING.friendship).hearts > before) this.celebrateHeart();
   }
 
   /** Full hearts shine, the next one fills in as friendship grows, the rest are faint. */

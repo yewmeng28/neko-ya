@@ -15,6 +15,8 @@ import { hitLocalRect, hitWorldRect, type Rect } from '../systems/hit';
  */
 export class CatSprite extends Phaser.GameObjects.Sprite {
   private readonly shadow: Phaser.GameObjects.Image;
+  /** How far he is currently lifted off the floor, in px (a pounce hop), so his shadow can stay on the ground. */
+  lift = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -76,6 +78,6 @@ export class CatSprite extends Phaser.GameObjects.Sprite {
 
   override preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
-    this.shadow.setPosition(this.x, this.y - 1);
+    this.shadow.setPosition(this.x, this.y + this.lift - 1);
   }
 }
