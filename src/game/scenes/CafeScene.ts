@@ -61,6 +61,11 @@ export class CafeScene extends Phaser.Scene {
   private returnCatId = CATS[0].id;
 
   init(data: CafeData): void {
+    // Phaser reuses this same scene object every time the scene restarts, so field initialisers run only once.
+    // Anything that collects game objects must be emptied here, or it still holds the destroyed sprites from
+    // the last visit, and the update loop calls into them every frame (which froze the café after the play screen).
+    this.cats = [];
+    this.bowlImages = [];
     this.fromPlay = !!data?.fromPlay;
     this.returnCatId = data?.catId ?? CATS[0].id;
     this.transitioning = false;

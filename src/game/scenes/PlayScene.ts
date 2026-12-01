@@ -70,6 +70,8 @@ export class PlayScene extends Phaser.Scene {
 
   init(data: PlayData): void {
     this.catId = data?.catId ?? 'mochi';
+    this.heartIcons = []; // see CafeScene.init: a restarted scene keeps its fields
+    this.nextTreatAt = 0;
     this.leaving = false;
     this.debug = null;
   }
