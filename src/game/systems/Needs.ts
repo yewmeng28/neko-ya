@@ -27,6 +27,12 @@ export const afterMeal = (n: Needs, cfg: NeedsConfig): Needs => ({ hunger: clamp
 
 export const afterDrink = (n: Needs, cfg: NeedsConfig): Needs => ({ hunger: n.hunger, happiness: clamp01(n.happiness + cfg.drinkHappiness) });
 
+/** A pounce: he is happier, and a little hungrier for the exercise. */
+export const afterPlay = (n: Needs, happinessGain: number, hungerGain: number): Needs => ({
+  hunger: clamp01(n.hunger + hungerGain),
+  happiness: clamp01(n.happiness + happinessGain),
+});
+
 export const afterTreat = (n: Needs, cfg: NeedsConfig): Needs => ({
   hunger: clamp01(n.hunger - cfg.treatRelief),
   happiness: clamp01(n.happiness + cfg.treatHappiness),

@@ -98,6 +98,57 @@ export interface NeedsConfig {
   waterPerDrink: number;
 }
 
+/**
+ * Playing with the feather wand (see ToyPlay). Speeds are canvas px/s, times ms. Playing is never a chore: a tired cat
+ * simply stops and rests, and nothing is lost.
+ */
+export interface PlayConfig {
+  /** The feather must move at least this fast to catch his interest... */
+  moveSpeed: number;
+  /** ...excitement (0..1) builds at this rate per second for a fully engaged cat, and fades more slowly while the feather is still. */
+  riseRate: number;
+  fallRate: number;
+  /** ...and fades this fast once the feather is gone. */
+  noToyFallRate: number;
+  /** He chases once excited this much, and stops this close to the feather. */
+  chaseAt: number;
+  stopDist: number;
+  /** Chase speed range, from a lazy trot to flat out. */
+  chaseMin: number;
+  chaseMax: number;
+  /**
+   * Steadiness: he follows a smoothed version of the feather (it takes about this long to catch up with a sudden move), only
+   * sets off when it is at least startDist away (and stops within stopDist, so he does not flicker at the boundary), only turns
+   * to face it when it is clearly on the other side, speeds up and slows down at these rates (px/s per second), eases in over
+   * easeDist as he nears it, and keeps a chase/watch for at least minDwellMs before changing his mind.
+   */
+  followMs: number;
+  startDist: number;
+  faceDist: number;
+  accel: number;
+  decel: number;
+  easeDist: number;
+  minDwellMs: number;
+  /** A pounce needs the feather within this range and flicking at least this fast; at most once per cooldown. */
+  pounceRange: number;
+  pounceSpeed: number;
+  pounceCooldownMs: number;
+  pounceChancePerSec: number;
+  pounceMs: number;
+  /** Energy (0..1) spent chasing, per second, and per pounce. */
+  chaseEnergyPerSec: number;
+  pounceEnergy: number;
+  /** Below this energy he is worn out and rests; he plays again from `recoverAt`. */
+  tiredBelow: number;
+  recoverAt: number;
+  /** What a pounce is worth: happiness, friendship points, and a little hunger. */
+  pounceHappiness: number;
+  pounceFriendship: number;
+  pounceHunger: number;
+  /** A pounce is worth this much more with his favourite toy. */
+  favouriteMultiplier: number;
+}
+
 /** How petting earns friendship (see Friendship). */
 export interface FriendshipConfig {
   /** Points for one heart. There are five hearts. */
@@ -213,6 +264,36 @@ export const TUNING = {
     foodPerMeal: 0.15,
     waterPerDrink: 0.08,
   } satisfies NeedsConfig,
+  play: {
+    moveSpeed: 40,
+    riseRate: 1.6,
+    fallRate: 0.5,
+    noToyFallRate: 1.2,
+    chaseAt: 0.2,
+    stopDist: 16,
+    chaseMin: 35,
+    chaseMax: 110,
+    followMs: 160,
+    startDist: 40,
+    faceDist: 24,
+    accel: 260,
+    decel: 520,
+    easeDist: 60,
+    minDwellMs: 250,
+    pounceRange: 70,
+    pounceSpeed: 60,
+    pounceCooldownMs: 1800,
+    pounceChancePerSec: 0.9,
+    pounceMs: 450,
+    chaseEnergyPerSec: 0.012,
+    pounceEnergy: 0.008,
+    tiredBelow: 0.12,
+    recoverAt: 0.2,
+    pounceHappiness: 0.04,
+    pounceFriendship: 0.4,
+    pounceHunger: 0.01,
+    favouriteMultiplier: 1.6,
+  } satisfies PlayConfig,
   friendship: {
     pointsPerHeart: 30,
     perSec: 0.5,
