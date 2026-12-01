@@ -1,13 +1,9 @@
 import Phaser from 'phaser';
 import { PAL } from './palette';
 import { FRAME_SIZE, frameProblems, type AnimDef } from './frames';
+import { catColours, type FurPalette } from './furPalette';
 
-/** Three-tone fur ramp. Cream, pink and outline colours are shared by every cat. */
-export interface FurPalette {
-  base: number;
-  light: number;
-  dark: number;
-}
+export type { FurPalette } from './furPalette';
 
 export const atlasKey = (catId: string): string => `cat:${catId}`;
 export const animKey = (catId: string, anim: string): string => `${catId}:${anim}`;
@@ -29,18 +25,7 @@ export function buildCatAtlas(scene: Phaser.Scene, catId: string, fur: FurPalett
     });
   }
 
-  const colours: Record<string, number> = {
-    o: PAL.outline,
-    b: fur.base,
-    l: fur.light,
-    d: fur.dark,
-    c: PAL.cream,
-    p: PAL.dustyPink,
-    e: PAL.outline,
-    h: PAL.cream,
-    r: PAL.mouth,
-    t: PAL.tongue,
-  };
+  const colours = catColours(fur);
 
   const all = anims.flatMap((a) => a.frames.map((frame, i) => ({ name: `${a.name}_${i}`, frame })));
   const canvasTex = scene.textures.createCanvas(key, FRAME_SIZE * all.length, FRAME_SIZE);

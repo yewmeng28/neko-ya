@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FRAME_SIZE, frameProblems, parseFrames } from './frames';
-import { MOCHI_ANIMS } from './cats/mochi';
+import { CAT_ANIMS } from './cats/template';
 
 describe('parseFrames', () => {
   it('splits frames on --- and ignores comments and blank lines', () => {
@@ -28,20 +28,20 @@ describe('frameProblems', () => {
   });
 });
 
-describe('Mochi animations', () => {
-  it.each(MOCHI_ANIMS.map((a) => [a.name, a] as const))('%s is well-formed', (_name, anim) => {
+describe('cat animations (the shared template)', () => {
+  it.each(CAT_ANIMS.map((a) => [a.name, a] as const))('%s is well-formed', (_name, anim) => {
     expect(anim.frames.length).toBeGreaterThan(0);
     expect(anim.fps).toBeGreaterThan(0);
     anim.frames.forEach((frame, i) => expect(frameProblems(frame), `frame ${i + 1}`).toEqual([]));
   });
 
   it('has unique animation names', () => {
-    const names = MOCHI_ANIMS.map((a) => a.name);
+    const names = CAT_ANIMS.map((a) => a.name);
     expect(new Set(names).size).toBe(names.length);
   });
 
   it('keeps the feet on the bottom row of every frame', () => {
-    for (const anim of MOCHI_ANIMS)
+    for (const anim of CAT_ANIMS)
       for (const frame of anim.frames) expect(frame[FRAME_SIZE - 1]).toMatch(/o/);
   });
 });

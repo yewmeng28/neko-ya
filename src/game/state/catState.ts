@@ -1,3 +1,6 @@
+import { catDef } from '../data/cats';
+import { TUNING } from '../tuning';
+
 /**
  * Cat state that outlives any one scene, so going from the café into the play screen and back keeps
  * everything as it was. Plain data: it does not depend on sprites (the GDD requires that a cat's
@@ -26,6 +29,12 @@ export function getCatState(catId: string, defaults: Pick<CatState, 'x' | 'y' | 
     states.set(catId, s);
   }
   return s;
+}
+
+/** The state for a cat defined in data/cats.ts, starting where its definition says (unless a save restored it). */
+export function catStateFor(catId: string): CatState {
+  const def = catDef(catId);
+  return getCatState(catId, { x: def.start.x, y: def.start.y, energy: TUNING.autonomy.startEnergy });
 }
 
 /** Every cat's state, for saving. */

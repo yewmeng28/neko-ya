@@ -6,9 +6,8 @@ import { CatSprite } from '../entities/CatSprite';
 import { PettingController } from '../systems/PettingController';
 import { startBlinking } from '../systems/blink';
 import { audio } from '../audio/audio';
-import { getCatState } from '../state/catState';
-import { MOCHI_START } from '../data/cafeLayout';
-import { TUNING } from '../tuning';
+import { catStateFor } from '../state/catState';
+import { catDef } from '../data/cats';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -59,7 +58,7 @@ export class PlayScene extends Phaser.Scene {
     cam.fadeIn(300, 0, 0, 0);
     this.drawBackdrop();
 
-    const state = getCatState(this.catId, { x: MOCHI_START.x, y: MOCHI_START.y, energy: TUNING.autonomy.startEnergy });
+    const state = catStateFor(this.catId);
     this.cat = new CatSprite(this, FEET.x, FEET.y, this.catId).setScale(PLAY_CAT_SCALE).setDepth(10);
     this.cat.setFacing(state.facing);
     this.petting = new PettingController(this);
@@ -125,7 +124,7 @@ export class PlayScene extends Phaser.Scene {
 
   private drawHud(): void {
     const cx = LOGICAL_WIDTH / 2;
-    const name = this.catId.charAt(0).toUpperCase() + this.catId.slice(1);
+    const name = catDef(this.catId).name;
 
     // Name and mood, on a small cream panel.
     this.add.rectangle(cx, 34, 220, 52, PAL.cream, 0.95).setStrokeStyle(2, PAL.outline).setDepth(900);
@@ -170,12 +169,12 @@ export class PlayScene extends Phaser.Scene {
     this.saveState();
     const cam = this.cameras.main;
     cam.fadeOut(250, 0, 0, 0);
-    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Cafe', { fromPlay: true }));
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Cafe', { fromPlay: true, catId: this.catId }));
   }
 
   private saveState(): void {
     if (!this.cat?.active) return;
-    const state = getCatState(this.catId, { x: MOCHI_START.x, y: MOCHI_START.y, energy: TUNING.autonomy.startEnergy });
+    const state = catStateFor(this.catId);
     state.comfort = this.petting.comfort;
     state.facing = this.cat.getFacing();
     audio.stopPurr();

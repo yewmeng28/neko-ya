@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { generatePlaceholderTextures } from '../art/placeholders';
 import { buildCatAtlas } from '../art/atlas';
-import { MOCHI_ANIMS, MOCHI_FUR } from '../art/cats/mochi';
+import { CAT_ANIMS } from '../art/cats/template';
+import { CATS } from '../data/cats';
 
 /**
  * Loads assets. Until real art exists, textures are drawn in code by
@@ -15,7 +16,8 @@ export class PreloadScene extends Phaser.Scene {
 
   create(): void {
     generatePlaceholderTextures(this);
-    buildCatAtlas(this, 'mochi', MOCHI_FUR, MOCHI_ANIMS);
+    // One atlas per cat: the shared frame template painted in that cat's colours.
+    for (const cat of CATS) buildCatAtlas(this, cat.id, cat.fur, CAT_ANIMS);
     this.scene.start('MainMenu');
   }
 }

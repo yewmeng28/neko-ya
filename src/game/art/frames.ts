@@ -1,5 +1,5 @@
 /**
- * Frame-by-frame pixel art, authored as text (see src/game/art/cats/<cat>/*.txt).
+ * Frame-by-frame pixel art, authored as text (see src/game/art/cats/template/*.txt).
  * Pure module (no Phaser) so the format can be unit-tested and shared with scripts.
  *
  * File format: lines starting with `#` are comments; a line of `---` starts a new frame;

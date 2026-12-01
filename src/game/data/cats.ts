@@ -1,23 +1,75 @@
+import type { FurPalette } from '../art/furPalette';
+import { MOCHI_START } from './cafeLayout';
+
 /**
- * Per-cat behaviour traits. Data-driven so Yuki and Kuro (Phase 2) only need entries here.
- * Personalities differ by numbers, not by separate code.
+ * Per-cat behaviour traits. Personalities differ by numbers, not by separate code, so a new cat is mostly data.
  */
 export interface CatTraits {
-  /** Chance per second of rolling over once he is comfortable enough. Mochi rolls often. */
+  /** Chance per second of rolling over once he is comfortable enough. */
   rollChancePerSec: number;
-  /** Multiplier on how quickly comfort builds. */
+  /** Multiplier on how quickly comfort builds. A shy cat warms up slowly. */
   comfortGain: number;
-  /** How keen he is to wander about (multiplies the walking weight). Playful cats are high. */
+  /** How keen he is to wander about (multiplies the walking weight). */
   activity: number;
   /** How readily he dozes off (multiplies the sleeping weight). */
   sleepiness: number;
 }
 
-export const CAT_TRAITS: Record<string, CatTraits> = {
-  // Playful and affectionate: rolls over a lot, restless, naps now and then.
-  mochi: { rollChancePerSec: 0.6, comfortGain: 1, activity: 1.3, sleepiness: 0.8 },
-};
+/** Everything the game knows about one cat. Add an entry to CATS to add a cat. */
+export interface CatDef {
+  id: string;
+  name: string;
+  /** One line shown on the profile panel. */
+  personality: string;
+  fur: FurPalette;
+  traits: CatTraits;
+  favourite: { treat: string; toy: string; activity: string };
+  /** Where he starts in the café (and where he returns if a saved position is no longer valid). */
+  start: { x: number; y: number };
+}
 
-export const DEFAULT_TRAITS: CatTraits = { rollChancePerSec: 0.2, comfortGain: 1, activity: 1, sleepiness: 1 };
+export const CATS: CatDef[] = [
+  {
+    id: 'mochi',
+    name: 'Mochi',
+    personality: 'Playful and affectionate. Loves belly rubs.',
+    fur: { base: 0xe39a4a, light: 0xf0b46c, dark: 0xb86a2e }, // orange tabby
+    // Rolls over a lot, restless, naps now and then.
+    traits: { rollChancePerSec: 0.6, comfortGain: 1, activity: 1.3, sleepiness: 0.8 },
+    favourite: { treat: 'Tuna', toy: 'Feather wand', activity: 'Chasing feather toys' },
+    start: MOCHI_START, // on the rug
+  },
+  {
+    id: 'yuki',
+    name: 'Yuki',
+    personality: 'Calm and a little shy. Warms up slowly.',
+    // White with blue-grey markings and blue eyes; her chest is the brightest white.
+    fur: { base: 0xe9e4dc, light: 0xfaf8f4, dark: 0x9db0c4, cream: 0xffffff, eye: 0x4a6a8a },
+    // Slow to trust, rarely rolls over, naps a lot, wanders little.
+    traits: { rollChancePerSec: 0.1, comfortGain: 0.6, activity: 0.55, sleepiness: 1.5 },
+    favourite: { treat: 'Salmon', toy: 'Soft mouse', activity: 'Sleeping near windows' },
+    start: { x: 90, y: 312 }, // by the left window
+  },
+  {
+    id: 'kuro',
+    name: 'Kuro',
+    personality: 'Curious and mischievous. Full of surprises.',
+    // Black, with a darker outline and bright amber eyes so his face still reads.
+    fur: { base: 0x3b3538, light: 0x5a5154, dark: 0x2a2528, cream: 0x544a4d, eye: 0xf2c14e, outline: 0x120e10 },
+    // Restless and curious, quick to relax, rarely sleeps.
+    traits: { rollChancePerSec: 0.3, comfortGain: 1.1, activity: 1.6, sleepiness: 0.5 },
+    favourite: { treat: 'Chicken', toy: 'Bottle cap', activity: 'Exploring shelves' },
+    start: { x: 268, y: 330 }, // near the counter
+  },
+];
 
-export const traitsFor = (catId: string): CatTraits => CAT_TRAITS[catId] ?? DEFAULT_TRAITS;
+const byId = new Map(CATS.map((c) => [c.id, c]));
+
+/** The definition for a cat. Throws for an unknown id: that is always a bug, not something to limp past. */
+export function catDef(id: string): CatDef {
+  const def = byId.get(id);
+  if (!def) throw new Error(`Unknown cat "${id}"`);
+  return def;
+}
+
+export const traitsFor = (catId: string): CatTraits => catDef(catId).traits;

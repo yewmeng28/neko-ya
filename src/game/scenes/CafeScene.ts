@@ -6,9 +6,9 @@ import { CatSelection } from '../systems/CatSelection';
 import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
-import { getCatState } from '../state/catState';
-import { MOCHI_START, TABLES } from '../data/cafeLayout';
-import { TUNING } from '../tuning';
+import { catStateFor } from '../state/catState';
+import { TABLES } from '../data/cafeLayout';
+import { CATS } from '../data/cats';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
 const TILE = 16;
@@ -25,10 +25,12 @@ const ZOOM_MS = 450;
 export interface CafeData {
   /** True when arriving back from the play screen: zoom back out instead of just appearing. */
   fromPlay?: boolean;
+  /** The cat that was being played with. */
+  catId?: string;
 }
 
 /**
- * The café: the room, its furniture and Mochi, who wanders, naps and blinks on his own.
+ * The café: the room, its furniture and its cats, who each wander, nap and blink on their own.
  * Tapping a cat zooms in and opens the play screen (see PlayScene), where he can be petted.
  * Walkable area and obstacles live in data/cafeLayout.ts so the cat AI and the scene agree.
  */
@@ -37,16 +39,19 @@ export class CafeScene extends Phaser.Scene {
     super('Cafe');
   }
 
-  private mochi!: CatSprite;
+  /** Every cat in the café, each with his own sprite and his own wandering brain. */
+  private cats: { id: string; sprite: CatSprite; ai: CatAutonomy }[] = [];
   private selection!: CatSelection;
-  private mochiAI!: CatAutonomy;
   private debug: DebugOverlay | null = null;
-  /** True while zooming in or out: he holds still and touches are ignored. */
+  /** True while zooming in or out: the cats hold still and touches are ignored. */
   private transitioning = false;
   private fromPlay = false;
+  /** The cat we are coming back from the play screen with, so the camera zooms out of the right one. */
+  private returnCatId = CATS[0].id;
 
   init(data: CafeData): void {
     this.fromPlay = !!data?.fromPlay;
+    this.returnCatId = data?.catId ?? CATS[0].id;
     this.transitioning = false;
     this.debug = null;
   }
@@ -60,45 +65,56 @@ export class CafeScene extends Phaser.Scene {
 
     this.drawRoom();
     this.drawFurniture();
-    this.drawMochi();
+    this.drawCats();
     this.drawLighting();
     this.setupInput();
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
+      // It always points at the first cat (Mochi), whoever else is in the room.
+      const first = this.cats[0].sprite;
       const hooks: NekoHooks = {
         scene: () => 'Cafe',
-        cat: () => ({ x: this.mochi.x, y: this.mochi.y, scale: this.mochi.scaleX, facing: this.mochi.getFacing() }),
+        cat: () => ({ x: first.x, y: first.y, scale: first.scaleX, facing: first.getFacing() }),
         phase: () => 'idle',
       };
       (window as unknown as { __neko?: NekoHooks }).__neko = hooks;
     }
     if (debugEnabled()) {
-      this.debug = new DebugOverlay(this, [this.mochi], this.selection, null, () => this.mochiAI.debugInfo());
+      this.debug = new DebugOverlay(
+        this,
+        this.cats.map((c) => c.sprite),
+        this.selection,
+        null,
+        () => this.cats.map((c) => `${c.id}: ${c.ai.debugInfo()}`).join('\n'),
+      );
     }
-    this.events.once('shutdown', () => this.saveCatState());
+    this.events.once('shutdown', () => this.cats.forEach((c) => this.saveCatState(c)));
     if (this.fromPlay) this.zoomBackOut();
   }
 
   update(time: number): void {
-    this.mochiAI.update(time, this.transitioning);
-    this.saveCatState(); // keep the shared state current, so autosave never writes a stale position
+    for (const cat of this.cats) {
+      cat.ai.update(time, this.transitioning);
+      this.saveCatState(cat); // keep the shared state current, so autosave never writes a stale position
+    }
     this.selection.update();
     this.debug?.update();
   }
 
-  /** Mochi starts on the rug (or wherever he was when we left), then wanders, naps and blinks on his own. */
-  private drawMochi(): void {
-    const st = getCatState('mochi', { x: MOCHI_START.x, y: MOCHI_START.y, energy: TUNING.autonomy.startEnergy });
-    this.mochi = new CatSprite(this, st.x, st.y, 'mochi').setDepth(st.y).setScale(2);
-    this.mochi.setFacing(st.facing);
-    this.mochiAI = new CatAutonomy(this.mochi, st.energy);
-    startBlinking(this, this.mochi);
+  /** Every cat starts where his definition says (or where he was when we last left), then wanders, naps and blinks on his own. */
+  private drawCats(): void {
+    for (const def of CATS) {
+      const st = catStateFor(def.id);
+      const sprite = new CatSprite(this, st.x, st.y, def.id).setDepth(st.y).setScale(2);
+      sprite.setFacing(st.facing);
+      this.cats.push({ id: def.id, sprite, ai: new CatAutonomy(sprite, st.energy) });
+      startBlinking(this, sprite);
+    }
   }
 
-  /** Remember where he is and how tired, so the café carries on from the same moment when we come back. */
-  private saveCatState(): void {
-    const st = getCatState('mochi', { x: MOCHI_START.x, y: MOCHI_START.y, energy: TUNING.autonomy.startEnergy });
-    Object.assign(st, this.mochiAI.snapshot());
+  /** Remember where a cat is and how tired, so the café carries on from the same moment when we come back. */
+  private saveCatState(cat: { id: string; ai: CatAutonomy }): void {
+    Object.assign(catStateFor(cat.id), cat.ai.snapshot());
   }
 
   /** Touch a cat to zoom in and play with him. The generous hit area lives on CatSprite. */
@@ -126,7 +142,8 @@ export class CafeScene extends Phaser.Scene {
   /** Arrive zoomed in on the cat (where the play screen left off), then glide back out to the whole café. */
   private zoomBackOut(): void {
     this.transitioning = true;
-    const target = clampPan(this.mochi.x, this.mochi.y - 24, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const cat = this.cats.find((c) => c.id === this.returnCatId)?.sprite ?? this.cats[0].sprite;
+    const target = clampPan(cat.x, cat.y - 24, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     const cam = this.cameras.main;
     cam.setZoom(ZOOM_IN);
     cam.centerOn(target.x, target.y);
