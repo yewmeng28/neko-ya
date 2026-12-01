@@ -1,4 +1,4 @@
-import { BUS_DEFAULTS, busGain, purrParams, type Bus } from './audioParams';
+import { BUS_DEFAULTS, busGain, pickVariant, purrParams, purrSampleParams, type Bus } from './audioParams';
 
 interface PurrGraph {
   out: GainNode;
@@ -10,6 +10,20 @@ interface PurrGraph {
 }
 
 type AudioContextCtor = typeof AudioContext;
+
+/** A recorded purr, looping, with its filter and volume (see loadSamples). */
+interface SamplePurr {
+  src: AudioBufferSourceNode;
+  lowpass: BiquadFilterNode;
+  out: GainNode;
+}
+
+/** The recorded sounds, if public/audio has them (made by scripts/prepare-audio.mjs). Empty means: use the synthesised ones. */
+interface Samples {
+  purr: AudioBuffer | null;
+  meows: AudioBuffer[];
+  chirps: AudioBuffer[];
+}
 
 /**
  * All of Neko-ya's sound, synthesised with Web Audio (no audio files yet; see docs/ASSET_MANIFEST.md).
@@ -35,6 +49,10 @@ export class AudioSystem {
   private muted = false;
   private volumes: Record<Bus, number> = { ...BUS_DEFAULTS };
   private lastPurrUpdate = -1;
+  private samples: Samples = { purr: null, meows: [], chirps: [] };
+  private samplePurr: SamplePurr | null = null;
+  private lastMeow = -1;
+  private lastChirp = -1;
   private lastPlayed = new Map<string, number>();
   private listening = false;
 
@@ -106,6 +124,16 @@ export class AudioSystem {
     if (now - this.lastPurrUpdate < 0.04) return; // no need to retarget every frame
     this.lastPurrUpdate = now;
 
+    // A recorded purr, once loaded, replaces the synthesised one.
+    if (this.samplePurr) {
+      const sp = purrSampleParams(intensity);
+      const tc = 0.12;
+      this.samplePurr.out.gain.setTargetAtTime(sp.gain, now, tc);
+      this.samplePurr.lowpass.frequency.setTargetAtTime(sp.cutoffHz, now, tc);
+      this.samplePurr.src.playbackRate.setTargetAtTime(sp.rate, now, 0.25);
+      return;
+    }
+
     const params = purrParams(intensity);
     const tc = 0.12; // smooth ramps: the purr swells and fades, never jumps
     p.out.gain.setTargetAtTime(params.gain, now, tc);
@@ -119,6 +147,7 @@ export class AudioSystem {
   /** Fade the purr out quickly (the cat moved away, or the page was hidden). */
   stopPurr(): void {
     const ctx = this.ctx;
+    if (ctx && this.samplePurr) this.samplePurr.out.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
     if (!ctx || !this.purr) return;
     this.purr.out.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
     this.purr.breath.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
@@ -131,6 +160,11 @@ export class AudioSystem {
     const ctx = this.ctx;
     const bus = this.buses.cat;
     if (!ctx || !bus || ctx.state !== 'running' || !this.canPlay('meow', 3500)) return;
+    if (this.samples.meows.length) {
+      this.lastMeow = pickVariant(this.samples.meows.length, this.lastMeow, Math.random());
+      this.playSample(this.samples.meows[this.lastMeow], bus, 0.7 + Math.random() * 0.3, 0.93 + Math.random() * 0.14);
+      return;
+    }
     const t = ctx.currentTime;
     const dur = 0.5;
 
@@ -165,6 +199,11 @@ export class AudioSystem {
     const ctx = this.ctx;
     const bus = this.buses.cat;
     if (!ctx || !bus || ctx.state !== 'running' || !this.canPlay('chirp', 1500)) return;
+    if (this.samples.chirps.length) {
+      this.lastChirp = pickVariant(this.samples.chirps.length, this.lastChirp, Math.random());
+      this.playSample(this.samples.chirps[this.lastChirp], bus, 0.7 + Math.random() * 0.3, 0.95 + Math.random() * 0.1);
+      return;
+    }
     const t = ctx.currentTime;
     for (let k = 0; k < 2; k++) {
       const start = t + k * 0.12;
@@ -221,7 +260,72 @@ export class AudioSystem {
 
   /** One line of state for the debug overlay. */
   debugInfo(): string {
-    return `audio ${this.state}${this.muted ? ' (muted)' : ''}`;
+    const s = this.samples;
+    const real = s.purr || s.meows.length || s.chirps.length ? `recorded: purr ${s.purr ? 'yes' : 'no'}, ${s.meows.length} meow, ${s.chirps.length} chirp` : 'synthesised';
+    return `audio ${this.state}${this.muted ? ' (muted)' : ''} · ${real}`;
+  }
+
+  /** Play a recording once, with a little random pitch and volume so repeats never sound identical. */
+  private playSample(buffer: AudioBuffer, bus: GainNode, level: number, rate: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    src.connect(g).connect(bus);
+    src.start();
+  }
+
+  /**
+   * Load the recorded sounds from public/audio (see scripts/prepare-audio.mjs and docs/AUDIO.md). Anything missing or
+   * unreadable is simply skipped and the synthesised sound stays in use, so the game is never silent.
+   */
+  private async loadSamples(ctx: AudioContext): Promise<void> {
+    try {
+      const base = import.meta.env.BASE_URL ?? './';
+      const res = await fetch(`${base}audio/manifest.json`);
+      if (!res.ok) return;
+      const m = (await res.json().catch(() => null)) as { purr?: unknown; meows?: unknown; chirps?: unknown } | null; // a dev server may answer with a web page
+      if (!m || typeof m !== 'object') return;
+      const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[\w.-]+\.wav$/.test(x)) : []);
+      const load = async (file: string): Promise<AudioBuffer | null> => {
+        try {
+          const data = await (await fetch(`${base}audio/${file}`)).arrayBuffer();
+          // The callback form works on every iPhone, including older Safari that has no promise version.
+          return await new Promise<AudioBuffer>((ok, fail) => ctx.decodeAudioData(data, ok, fail));
+        } catch {
+          return null;
+        }
+      };
+      const loadAll = async (list: unknown) => (await Promise.all(names(list).map(load))).filter((b): b is AudioBuffer => b !== null);
+      const [purr, meows, chirps] = await Promise.all([typeof m.purr === 'string' ? load(m.purr) : Promise.resolve(null), loadAll(m.meows), loadAll(m.chirps)]);
+      this.samples = { purr, meows, chirps };
+      if (purr) this.buildSamplePurr(ctx, purr);
+    } catch {
+      /* no recordings: stay with the synthesised sounds */
+    }
+  }
+
+  /** A recorded purr that loops for as long as the page is open; only its volume, brightness and speed change. */
+  private buildSamplePurr(ctx: AudioContext, buffer: AudioBuffer): void {
+    const bus = this.buses.cat;
+    if (!bus || this.samplePurr) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true; // the file already has a seamless loop baked in
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 900;
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    src.connect(lowpass).connect(out).connect(bus);
+    src.start();
+    this.samplePurr = { src, lowpass, out };
+    // The synthesised purr is retired: silence it so only the real one is heard.
+    this.purr?.out.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    this.purr?.breath.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
   }
 
   // --- internals ---
@@ -252,6 +356,7 @@ export class AudioSystem {
       this.applyBus(bus);
     }
     this.buildPurr(ctx);
+    void this.loadSamples(ctx); // real recordings, if there are any; the synthesised sounds cover until then (and if not)
     ctx.addEventListener('statechange', () => {
       if (ctx.state === 'interrupted' || ctx.state === 'suspended') this.stopPurr();
     });

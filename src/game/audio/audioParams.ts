@@ -34,6 +34,36 @@ export function purrParams(intensity: number): PurrParams {
   };
 }
 
+export interface SamplePurrParams {
+  /** Loudness, 0..1. */
+  gain: number;
+  /** Low-pass cutoff (Hz): a gentle purr is mellow, a happy one brighter and fuller. */
+  cutoffHz: number;
+  /** Playback speed: a happier purr is a touch faster, a drowsy one a touch slower (and deeper). */
+  rate: number;
+}
+
+/**
+ * How a RECORDED purr follows petting intensity (0..1). The recording supplies the real throat sound; we only shape it:
+ * louder, brighter and a little faster as he enjoys it more. Silent below the threshold.
+ */
+export function purrSampleParams(intensity: number): SamplePurrParams {
+  const i = clamp01(intensity);
+  if (i < PURR_THRESHOLD) return { gain: 0, cutoffHz: 900, rate: 0.95 };
+  return { gain: 0.1 + 0.9 * Math.pow(i, 1.15), cutoffHz: 1100 + 5400 * i, rate: 0.95 + 0.1 * i };
+}
+
+/**
+ * Which of `count` recordings to play next: random, but never the same one twice in a row (a repeated meow sounds like a
+ * machine). `last` is the previous pick, or -1 for none. `r` is a uniform random number in [0, 1).
+ */
+export function pickVariant(count: number, last: number, r: number): number {
+  if (count <= 1) return 0;
+  if (last < 0 || last >= count) return Math.min(count - 1, Math.floor(r * count)); // nothing to avoid: any of them
+  const pick = Math.min(count - 2, Math.floor(r * (count - 1))); // one fewer than all, to skip `last`
+  return pick >= last ? pick + 1 : pick;
+}
+
 export type Bus = 'music' | 'ambient' | 'cat';
 
 export const BUS_DEFAULTS: Record<Bus, number> = { music: 0.6, ambient: 0.6, cat: 0.9 };

@@ -64,6 +64,7 @@ npm run dev          # served on your LAN (--host), so you can open it on an iPh
 npm test             # unit tests for the pure game logic
 npm run build        # type-check + production build into dist/
 npm run screenshots  # regenerate the README screenshots (needs: npx playwright install chromium)
+npm run audio:prepare # turn recorded cat sounds in assets-src/audio into game audio (see docs/AUDIO.md)
 ```
 
 Handy URLs while developing (add to the address):
@@ -111,5 +112,6 @@ Game logic is kept separate from Phaser, so the important parts (petting recogni
 - [`docs/GDD.md`](docs/GDD.md): the game design document and roadmap.
 - [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md): the pixel-art style, palette and how animations are authored.
 - [`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md): every asset, its source and licence.
+- [`docs/AUDIO.md`](docs/AUDIO.md): using real cat recordings instead of the synthesised sounds.
 
 All art and sound are currently placeholders made for this project (frames drawn as text, audio synthesised in code), so there are no third-party assets to attribute yet.
