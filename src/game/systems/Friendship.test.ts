@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFriendship, heartsOf, MAX_HEARTS, maxPoints, trustOf } from './Friendship';
+import { addFriendship, addPoints, heartsOf, MAX_HEARTS, maxPoints, trustOf } from './Friendship';
 import { TUNING } from '../tuning';
 
 const cfg = TUNING.friendship;
@@ -34,6 +34,11 @@ describe('friendship', () => {
   it('is not earned by barely touching', () => {
     expect(addFriendship(5, cfg.minIntensity - 0.01, 60_000, cfg)).toBe(5);
     expect(addFriendship(5, 0, 60_000, cfg)).toBe(5);
+  });
+
+  it('a gift of points (a treat) adds directly, and also stops at five hearts', () => {
+    expect(addPoints(10, cfg.pointsPerHeart / 2, cfg)).toBe(10 + cfg.pointsPerHeart / 2);
+    expect(addPoints(maxPoints(cfg) - 1, 50, cfg)).toBe(maxPoints(cfg));
   });
 
   it('cannot exceed five hearts', () => {

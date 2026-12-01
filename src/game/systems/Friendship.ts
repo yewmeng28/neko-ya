@@ -26,6 +26,11 @@ export function trustOf(points: number, cfg: FriendshipConfig): number {
   return Math.min(1, Math.max(0, points / maxPoints(cfg)));
 }
 
+/** A one-off gift of points (a favourite treat), capped at five hearts. */
+export function addPoints(points: number, gift: number, cfg: FriendshipConfig): number {
+  return Math.min(maxPoints(cfg), Math.max(0, points + gift));
+}
+
 /** Points after `dtMs` of petting at `intensity`. Petting below the minimum intensity earns nothing; capped at five hearts. */
 export function addFriendship(points: number, intensity: number, dtMs: number, cfg: FriendshipConfig): number {
   if (intensity < cfg.minIntensity) return points;

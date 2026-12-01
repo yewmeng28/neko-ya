@@ -10,6 +10,7 @@ import { audio } from '../audio/audio';
 import { PettingSystem, type PetState } from './PettingSystem';
 import { PetBehaviour, type PetPhase, type PetReaction } from './PetBehaviour';
 import { addFriendship, heartsOf, trustOf } from './Friendship';
+import { afterPetting } from './Needs';
 import { worldToFrame } from './hit';
 
 export const HEART_KEY = 'fx:heart';
@@ -57,6 +58,8 @@ export class PettingController {
   private chirped = false;
   private requested = '';
   private lastUpdateAt: number | null = null;
+  /** While held (a treat is being eaten) the cat is not petted and the behaviour is paused. */
+  private heldUntil = -Infinity;
   private lastPointerX = 0;
   private last: PetState = { touching: false, zone: null, intensity: 0, gesture: 'none', speed: 0 };
 
@@ -98,8 +101,35 @@ export class PettingController {
     this.requested = '';
   }
 
+  /** True while a hold (see `hold`) is in progress. */
+  get holding(): boolean {
+    return this.scene.time.now < this.heldUntil;
+  }
+
+  /** A good moment to give a treat: he is calm and not being touched. */
+  canTreat(): boolean {
+    return !this.holding && this.phase === 'idle' && !this.last.touching;
+  }
+
+  /**
+   * Take over the cat for `ms` to show `anim` (eating a treat): he is not petted, and petting does not
+   * react, until it is over. Afterwards the behaviour carries on from idle.
+   */
+  hold(ms: number, anim: string): void {
+    const cat = this.cat;
+    if (!cat) return;
+    this.heldUntil = this.scene.time.now + ms;
+    this.lastUpdateAt = null; // the time spent holding must not count as petting time afterwards
+    this.system.up(this.scene.time.now);
+    audio.setPurr(0);
+    cat.playAnim(anim);
+    cat.anims.timeScale = 1;
+    this.requested = ''; // when the hold ends, ask for whatever the behaviour wants again
+  }
+
   /** Begin petting `cat` with this finger. */
   begin(cat: CatSprite, pointer: Phaser.Input.Pointer): void {
+    if (this.holding) return;
     if (this.cat !== cat || !this.behaviour) this.attach(cat);
     this.chirped = false;
     // The autonomy may have changed his animation (walking, sleeping) since we last asked for one,
@@ -133,11 +163,12 @@ export class PettingController {
     const cat = this.cat;
     const behaviour = this.behaviour;
     if (!cat || !behaviour) return;
+    if (time < this.heldUntil) return; // busy with a treat
 
     const st = this.system.update(time);
     this.last = st;
     const state = catStateFor(cat.catId);
-    const out = behaviour.update(time, st, trustOf(state.friendship, TUNING.friendship));
+    const out = behaviour.update(time, st, trustOf(state.friendship, TUNING.friendship), state.happiness);
     const cfg = TUNING.petting;
     const dt = this.lastUpdateAt === null ? 0 : time - this.lastUpdateAt;
     this.lastUpdateAt = time;
@@ -149,6 +180,7 @@ export class PettingController {
       state.friendship = addFriendship(state.friendship, st.intensity, dt, TUNING.friendship);
       const after = heartsOf(state.friendship, TUNING.friendship).hearts;
       if (after > before) this.onHeartEarned?.(after);
+      state.happiness = afterPetting(state, st.intensity, dt, TUNING.needs).happiness; // petting he enjoys cheers him up
     }
 
     // A reaction (backing away, running off to play, grabbing a finger) is announced once, with a sound.

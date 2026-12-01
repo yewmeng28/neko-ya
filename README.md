@@ -36,9 +36,10 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **A purr that follows your touch**, synthesised live: a whisper at first, deeper as he enjoys it, fading out naturally.
 - **Comfort and the belly rub:** once he's comfortable he may roll onto his back. Rub his belly for stronger purring and wiggling paws, and he rolls back when you stop.
 - **Automatic saving:** progress is written to your device (IndexedDB) every few seconds and whenever you leave the page, in a versioned format so old saves keep working after updates. Close the app and he's where you left him.
+- **Needs, without pressure:** cats get a little hungrier and a little less happy as you play (never while the app is closed, and never past a floor). A hungry cat heads for the food bowl on his own and eats; any cat may stop for a drink. **Tap a bowl in the café to refill it, free.** In the play screen, give a **favourite treat** (Mochi: tuna, Yuki: salmon, Kuro: chicken) to fill his tummy, cheer him up and earn extra friendship. A happy cat warms up to petting faster.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy.
 
-Next up (Phase 2): needs, feeding and playing with toys, friendship rewards, a cat profile panel and the navigation bar.
+Next up (Phase 2): playing with toys (the feather wand), friendship rewards, a cat profile panel and the navigation bar.
 
 ## How to play
 
@@ -48,7 +49,9 @@ Next up (Phase 2): needs, feeding and playing with toys, friendship rewards, a c
 | Tap Mochi in the café | A ring appears, the camera zooms in, and the play screen opens |
 | Drag over his head, chin or back | Petting. He relaxes, kneads and purrs |
 | Keep going | He may roll onto his back. Rub his belly |
+| Tap **treat** | Give his favourite treat (when he's calm) |
 | Tap **← café** | Back to the café, where he carries on with his day |
+| Tap a bowl in the café | Refill the food or water |
 
 ## Develop
 

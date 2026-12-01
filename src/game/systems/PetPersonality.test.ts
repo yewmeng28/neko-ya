@@ -109,6 +109,19 @@ describe('shyness: backing away from a touch', () => {
   });
 });
 
+describe('mood: a happy cat warms up faster', () => {
+  it('builds comfort faster when happy than when glum, and exactly as before at the default', () => {
+    const comfort = (happiness?: number) => {
+      const b = make({}, 0.999);
+      let last = 0;
+      for (let e = 0; e <= 3000; e += STEP) last = b.update(e, touch('head', 0.7), 1, happiness).comfort;
+      return last;
+    };
+    expect(comfort(1)).toBeGreaterThan(comfort(0) * 1.3);
+    expect(comfort(0.5)).toBe(comfort(undefined));
+  });
+});
+
 describe('trust gates rolling over', () => {
   const traits = { rollChancePerSec: 1, rollComfort: 0.1, rollMinTrust: 0.4 };
   const rolledWithin = (trust: number, ms = 20_000) => {

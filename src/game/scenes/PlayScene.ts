@@ -5,7 +5,8 @@ import { TEX } from '../art/keys';
 import { CatSprite } from '../entities/CatSprite';
 import { ensureHeartTexture, HEART_KEY, PettingController } from '../systems/PettingController';
 import type { PetReaction } from '../systems/PetBehaviour';
-import { heartsOf, SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
+import { addPoints, heartsOf, SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
+import { afterTreat, tickNeeds } from '../systems/Needs';
 import { startBlinking } from '../systems/blink';
 import { audio } from '../audio/audio';
 import { catStateFor } from '../state/catState';
@@ -20,7 +21,24 @@ const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
  * so the zoom lands on this screen without a jump. Always a whole number, so the pixels stay crisp.
  */
 export const PLAY_CAT_SCALE = 6;
+const TREAT_KEY = 'fx:treat';
 const FEET = { x: LOGICAL_WIDTH / 2, y: 430 };
+
+/** A small fish, drawn in code (11x5). */
+function ensureTreatTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists(TREAT_KEY)) return;
+  const rows = ['...ooooo...', '..obbbbbo.o', '.obbebbbboo', '..obbbbbo.o', '...ooooo...'];
+  const g = scene.add.graphics();
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch === '.') return;
+      g.fillStyle(ch === 'b' ? PAL.terracotta : PAL.outline, 1);
+      g.fillRect(x, y, 1, 1);
+    }),
+  );
+  g.generateTexture(TREAT_KEY, 11, 5);
+  g.destroy();
+}
 
 export interface PlayData {
   catId?: string;
@@ -37,7 +55,10 @@ export class PlayScene extends Phaser.Scene {
   private catId = 'mochi';
   private cat!: CatSprite;
   private petting!: PettingController;
-  private moodFill!: Phaser.GameObjects.Rectangle;
+  private happyFill!: Phaser.GameObjects.Rectangle;
+  private fullFill!: Phaser.GameObjects.Rectangle;
+  private treatButton!: Phaser.GameObjects.Container;
+  private nextTreatAt = 0;
   private hint!: Phaser.GameObjects.Text;
   private heartIcons: Phaser.GameObjects.Image[] = [];
   private debug: DebugOverlay | null = null;
@@ -92,9 +113,14 @@ export class PlayScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.saveState());
   }
 
-  update(time: number): void {
+  update(time: number, delta: number): void {
+    // Needs only change while the game is being played, and one frame never counts for more than a quarter second.
+    const st = catStateFor(this.catId);
+    Object.assign(st, tickNeeds(st, Math.min(delta, 250), TUNING.needs));
     this.petting.update(time);
-    this.moodFill.width = 140 * this.petting.comfort;
+    this.happyFill.width = Math.max(1, 140 * st.happiness);
+    this.fullFill.width = Math.max(1, 140 * (1 - st.hunger));
+    this.treatButton.setAlpha(this.petting.canTreat() && this.time.now >= this.nextTreatAt ? 1 : 0.45);
     this.refreshHearts();
     this.debug?.update();
   }
@@ -137,7 +163,7 @@ export class PlayScene extends Phaser.Scene {
     const name = catDef(this.catId).name;
 
     // Name and mood, on a small cream panel.
-    this.add.rectangle(cx, 42, 220, 68, PAL.cream, 0.95).setStrokeStyle(2, PAL.outline).setDepth(900);
+    this.add.rectangle(cx, 48, 220, 84, PAL.cream, 0.95).setStrokeStyle(2, PAL.outline).setDepth(900);
     this.add
       .text(cx, 22, name, { fontFamily: 'monospace', fontSize: '18px', color: css(PAL.outline) })
       .setOrigin(0.5)
@@ -146,11 +172,16 @@ export class PlayScene extends Phaser.Scene {
     ensureHeartTexture(this);
     this.heartIcons = [];
     for (let i = 0; i < 5; i++) {
-      this.heartIcons.push(this.add.image(cx - 40 + i * 20, 44, HEART_KEY).setScale(2).setDepth(901));
+      this.heartIcons.push(this.add.image(cx - 40 + i * 20, 42, HEART_KEY).setScale(2).setDepth(901));
     }
-    this.add.text(cx - 86, 62, 'mood', { fontFamily: 'monospace', fontSize: '10px', color: css(PAL.walnut) }).setOrigin(0, 0.5).setDepth(901);
-    this.add.rectangle(cx - 52, 62, 140, 8, PAL.creamShade).setOrigin(0, 0.5).setStrokeStyle(1, PAL.outline).setDepth(901);
-    this.moodFill = this.add.rectangle(cx - 52, 62, 1, 6, PAL.terracotta).setOrigin(0, 0.5).setDepth(902);
+    // Two needs: how happy he is, and how full his tummy is.
+    const bar = (y: number, label: string, colour: number): Phaser.GameObjects.Rectangle => {
+      this.add.text(cx - 86, y, label, { fontFamily: 'monospace', fontSize: '10px', color: css(PAL.walnut) }).setOrigin(0, 0.5).setDepth(901);
+      this.add.rectangle(cx - 52, y, 140, 8, PAL.creamShade).setOrigin(0, 0.5).setStrokeStyle(1, PAL.outline).setDepth(901);
+      return this.add.rectangle(cx - 52, y, 1, 6, colour).setOrigin(0, 0.5).setDepth(902);
+    };
+    this.happyFill = bar(62, 'happy', PAL.terracotta);
+    this.fullFill = bar(76, 'full', PAL.sage);
 
     // A hint that disappears with the first touch.
     this.hint = this.add
@@ -175,6 +206,50 @@ export class PlayScene extends Phaser.Scene {
     ]);
     back.setSize(120, 40).setInteractive();
     back.on('pointerup', () => this.leave());
+
+    // His favourite treat. Bottom-right; dimmed while he is busy or the last one was just now.
+    const treat = catDef(this.catId).favourite.treat;
+    this.treatButton = this.add.container(272, by).setDepth(900);
+    this.treatButton.add([
+      this.add.rectangle(0, 0, 148, 40, PAL.sage).setStrokeStyle(2, PAL.outline),
+      this.add.text(0, 0, `treat: ${treat}`, { fontFamily: 'monospace', fontSize: '14px', color: css(PAL.cream) }).setOrigin(0.5),
+    ]);
+    this.treatButton.setSize(148, 40).setInteractive();
+    this.treatButton.on('pointerup', () => this.giveTreat());
+  }
+
+  /**
+   * Give his favourite treat: he stops what he is doing and eats it, then he is less hungry, happier, and
+   * fonder of you. Only when he is calm and not being touched, and not too often, so petting stays the heart of it.
+   */
+  private giveTreat(): void {
+    if (this.leaving || !this.petting.canTreat() || this.time.now < this.nextTreatAt) return;
+    const needs = TUNING.needs;
+    this.nextTreatAt = this.time.now + needs.treatCooldownMs;
+    this.hint.setVisible(false);
+    this.petting.hold(2600, 'eat');
+    audio.eat();
+
+    // The treat itself, at his mouth, until it is eaten.
+    ensureTreatTexture(this);
+    const cat = this.cat;
+    const s = PLAY_CAT_SCALE;
+    const treat = this.add
+      .image(cat.x + cat.getFacing() * 11 * s, cat.y - 7 * s, TREAT_KEY)
+      .setScale(4)
+      .setDepth(cat.depth + 5);
+    this.tweens.add({ targets: treat, alpha: 0, delay: 1500, duration: 400, onComplete: () => treat.destroy() });
+
+    this.time.delayedCall(2200, () => {
+      if (this.leaving) return;
+      const st = catStateFor(this.catId);
+      const before = heartsOf(st.friendship, TUNING.friendship).hearts;
+      Object.assign(st, afterTreat(st, needs));
+      st.friendship = addPoints(st.friendship, needs.treatFriendship, TUNING.friendship);
+      audio.chirp();
+      this.pop('yum!');
+      if (heartsOf(st.friendship, TUNING.friendship).hearts > before) this.celebrateHeart();
+    });
   }
 
   /** Full hearts shine, the next one fills in as friendship grows, the rest are faint. */

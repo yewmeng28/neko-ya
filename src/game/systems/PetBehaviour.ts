@@ -1,5 +1,6 @@
 import type { PetState } from './PettingSystem';
 import type { CatTraits } from '../data/cats';
+import { comfortFactor } from './Needs';
 import { TUNING, type ComfortConfig, type PersonalityConfig, type PettingConfig } from '../tuning';
 
 export type PetPhase = 'idle' | 'relaxed' | 'rolling' | 'belly' | 'unrolling' | 'wary' | 'playing';
@@ -71,8 +72,11 @@ export class PetBehaviour {
     private readonly personality: PersonalityConfig = TUNING.personality,
   ) {}
 
-  /** `trust` is 0..1 (from friendship). The default of 1 means "fully trusted": shyness has no effect. */
-  update(t: number, pet: PetState, trust = 1): PetOutput {
+  /**
+   * `trust` is 0..1 (from friendship). The default of 1 means "fully trusted": shyness has no effect.
+   * `happiness` is 0..1 (from his needs): a happy cat warms up to petting faster. The default of 0.5 changes nothing.
+   */
+  update(t: number, pet: PetState, trust = 1, happiness = 0.5): PetOutput {
     const dt = this.lastT === null ? 0 : Math.max(0, t - this.lastT);
     this.lastT = t;
     const cc = this.comfortCfg;
@@ -105,7 +109,7 @@ export class PetBehaviour {
     if (receptive && pet.touching && pet.zone) {
       const warmth = 1 - tr.shyness * (1 - trust);
       const stroke = pet.gesture === 'stroke' ? 1 + tr.affection : 1;
-      this.comfort += cc.gainPerSec * tr.comfortGain * warmth * stroke * pet.intensity * (dt / 1000);
+      this.comfort += cc.gainPerSec * tr.comfortGain * warmth * stroke * comfortFactor(happiness) * pet.intensity * (dt / 1000);
     } else {
       this.comfort -= cc.decayPerSec * (dt / 1000);
     }
