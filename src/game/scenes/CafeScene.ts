@@ -125,6 +125,7 @@ export class CafeScene extends Phaser.Scene {
 
       // What he can see: how hungry he is, and which bowls have something in them.
       const ctx: AutonomyContext = {
+        others: this.cats.filter((o) => o !== cat).flatMap((o) => o.ai.occupies()), // keep clear of the other cats
         hunger: st.hunger,
         food: bowls.food > BOWL_EMPTY ? FOOD_SPOT : null,
         water: bowls.water > BOWL_EMPTY ? WATER_SPOT : null,
@@ -151,7 +152,9 @@ export class CafeScene extends Phaser.Scene {
       const st = catStateFor(def.id);
       const sprite = new CatSprite(this, st.x, st.y, def.id).setDepth(st.y).setScale(2);
       sprite.setFacing(st.facing);
-      this.cats.push({ id: def.id, sprite, ai: new CatAutonomy(sprite, st.energy) });
+      // Stagger the starts, so the cats do not all set off at the same moment.
+      const startDelayMs = this.cats.length * 2200 + Math.random() * 2500;
+      this.cats.push({ id: def.id, sprite, ai: new CatAutonomy(sprite, st.energy, startDelayMs) });
       startBlinking(this, sprite, { slow: () => def.traits.slowBlink && trustOf(catStateFor(def.id).friendship, TUNING.friendship) > SLOW_BLINK_TRUST });
     }
   }

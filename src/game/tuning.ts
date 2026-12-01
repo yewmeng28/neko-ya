@@ -130,6 +130,10 @@ export interface AutonomyConfig {
   gainSleepPerSec: number;
   /** After being touched he stays put this long before going back to his own business. */
   busyGraceMs: number;
+  /** A new destination keeps at least this far from other cats (and from where they are heading), so they do not pile up or follow one path. */
+  avoidDist: number;
+  /** A "home" walk stays within this of his favourite spot. */
+  homeRadius: number;
   /** How long a meal and a drink take, and how keen a hungry cat is to go to his bowl (weights, like walk and sleep). */
   eatMs: number;
   drinkMs: number;
@@ -229,6 +233,8 @@ export const TUNING = {
     drainWalkPerSec: 0.03,
     gainSleepPerSec: 0.07,
     busyGraceMs: 1500,
+    avoidDist: 70,
+    homeRadius: 120,
     eatMs: 5000,
     drinkMs: 3000,
     eatWeight: 4,

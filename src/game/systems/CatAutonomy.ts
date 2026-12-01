@@ -19,15 +19,20 @@ export class CatAutonomy {
   constructor(
     private readonly cat: CatSprite,
     energy?: number,
+    /** Wait this long before his first move (see Autonomy), so cats created together do not set off together. */
+    startDelayMs = 0,
   ) {
     this.brain = new Autonomy(
       TUNING.autonomy,
       traitsFor(cat.catId),
       { bounds: WALK_BOUNDS, obstacles: OBSTACLES },
       { x: cat.x, y: cat.y },
+      Math.random,
+      undefined,
+      startDelayMs,
     );
     if (energy !== undefined) this.brain.energy = energy;
-    this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy, eatingFrom: null, event: null };
+    this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy, speed: 0, target: null, eatingFrom: null, event: null };
   }
 
   /**
@@ -52,7 +57,14 @@ export class CatAutonomy {
       this.playing = out.anim;
       this.cat.playAnim(out.anim);
     }
+    // A brisk cat's legs go faster, an unhurried one's slower, in step with how fast he is actually travelling.
+    this.cat.anims.timeScale = out.anim === 'walk' ? Math.min(2, Math.max(0.6, out.speed / TUNING.autonomy.walkSpeed)) : 1;
     return result;
+  }
+
+  /** Where he is and where he is heading: other cats keep clear of both when choosing where to go. */
+  occupies(): { x: number; y: number }[] {
+    return this.last.target ? [{ x: this.last.x, y: this.last.y }, this.last.target] : [{ x: this.last.x, y: this.last.y }];
   }
 
   /** What to remember about him when the scene is left (see state/catState.ts). */

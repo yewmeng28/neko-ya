@@ -14,6 +14,10 @@ export interface AutoOutput {
   y: number;
   facing: 1 | -1;
   energy: number;
+  /** His walking speed right now, px/s (0 unless walking). */
+  speed: number;
+  /** Where he is heading, if he is walking. */
+  target: { x: number; y: number } | null;
   /** What he is eating or drinking from, while he is. */
   eatingFrom: 'food' | 'water' | null;
   /** Set for the single update in which he finishes a meal or a drink, so the scene can empty the bowl and feed the cat. */
@@ -35,6 +39,8 @@ export interface AutonomyContext {
   hunger: number;
   food: BowlSpot | null;
   water: BowlSpot | null;
+  /** Where the other cats are, and where they are heading: he picks somewhere else to go. */
+  others?: { x: number; y: number }[];
 }
 
 /** Hungry-neutral and no bowls: a cat that behaves as he always has. */
@@ -57,6 +63,19 @@ export function pickWeighted(weights: number[], r: number): number {
   return weights.length - 1;
 }
 
+/** How a cat chooses where to wander (see CatTraits.wanderRange and homePull). All optional: none of it changes the default. */
+export interface WaypointStyle {
+  /** Never further than this from where he starts the walk. */
+  maxDist?: number;
+  /** Sometimes (homePull) pick somewhere within homeRadius of his favourite spot instead. */
+  home?: { x: number; y: number };
+  homePull?: number;
+  homeRadius?: number;
+  /** Keep at least avoidDist from each of these points. */
+  avoid?: { x: number; y: number }[];
+  avoidDist?: number;
+}
+
 /**
  * A walk target that is far enough, inside the walkable area, outside every obstacle, with a clear
  * straight line to it. Null if none is found after a few tries (he just keeps sitting).
@@ -67,12 +86,18 @@ export function pickWaypoint(
   minDist: number,
   rng: () => number,
   tries = 16,
+  style: WaypointStyle = {},
 ): { x: number; y: number } | null {
   const b = layout.bounds;
+  // Some walks stay close to home. (Only draws a random number when this cat has a home pull.)
+  const stayHome = !!style.home && (style.homePull ?? 0) > 0 && rng() < (style.homePull ?? 0);
   for (let i = 0; i < tries; i++) {
     const x = b.x + rng() * b.w;
     const y = b.y + rng() * b.h;
     if (Math.hypot(x - from.x, y - from.y) < minDist) continue;
+    if (style.maxDist !== undefined && Math.hypot(x - from.x, y - from.y) > style.maxDist) continue;
+    if (stayHome && style.home && Math.hypot(x - style.home.x, y - style.home.y) > (style.homeRadius ?? 120)) continue;
+    if (style.avoid?.some((o) => Math.hypot(x - o.x, y - o.y) < (style.avoidDist ?? 70))) continue;
     if (layout.obstacles.some((o) => pointInRect(o, x, y) || segmentIntersectsRect(from.x, from.y, x, y, o))) continue;
     return { x, y };
   }
@@ -93,6 +118,8 @@ export class Autonomy {
   state: AutoState = 'sit';
   x: number;
   y: number;
+  /** His favourite spot: where he started. */
+  readonly home: { x: number; y: number };
   facing: 1 | -1 = 1;
   energy: number;
 
@@ -102,6 +129,8 @@ export class Autonomy {
   /** What a walk in progress is for: a bowl, or nothing in particular. */
   private purpose: 'food' | 'water' | null = null;
   private spot: BowlSpot | null = null;
+  /** Speed of the walk in progress: his pace, varied a little for each walk. */
+  private speed = 0;
   private eatingFrom: 'food' | 'water' | null = null;
   private event: 'ate' | 'drank' | null = null;
 
@@ -112,16 +141,20 @@ export class Autonomy {
     start: { x: number; y: number },
     private readonly rng: () => number = Math.random,
     private readonly needs: NeedsConfig = TUNING.needs,
+    /** Wait this long before his first move, so cats that are created together do not all set off together. */
+    private readonly startDelayMs = 0,
   ) {
     this.x = start.x;
     this.y = start.y;
+    this.home = { x: start.x, y: start.y };
+    this.speed = cfg.walkSpeed * traits.pace;
     this.energy = cfg.startEnergy;
   }
 
   update(t: number, busy: boolean, ctx: AutonomyContext = NO_CONTEXT): AutoOutput {
     const dt = this.lastT === null ? 0 : Math.max(0, t - this.lastT);
     this.lastT = t;
-    if (this.until < 0) this.until = t + this.sitDuration();
+    if (this.until < 0) this.until = t + this.sitDuration() + this.startDelayMs;
     this.event = null;
 
     if (busy) {
@@ -142,6 +175,8 @@ export class Autonomy {
       y: this.y,
       facing: this.facing,
       energy: this.energy,
+      speed: this.state === 'walk' ? this.speed : 0,
+      target: this.state === 'walk' ? this.target : null,
       eatingFrom: this.state === 'eat' ? this.eatingFrom : null,
       event: this.event,
     };
@@ -162,7 +197,7 @@ export class Autonomy {
         const dx = target.x - this.x;
         const dy = target.y - this.y;
         const dist = Math.hypot(dx, dy);
-        const stepLen = (this.cfg.walkSpeed * dt) / 1000;
+        const stepLen = (this.speed * dt) / 1000;
         if (Math.abs(dx) > 0.5) this.facing = dx > 0 ? 1 : -1;
         if (dist <= stepLen) {
           this.x = target.x;
@@ -209,10 +244,18 @@ export class Autonomy {
       return;
     }
     if (choice === 0) {
-      const wp = pickWaypoint(this, this.layout, c.minWalkDist, this.rng);
+      const wp = pickWaypoint(this, this.layout, c.minWalkDist, this.rng, 16, {
+        maxDist: this.traits.wanderRange,
+        home: this.home,
+        homePull: this.traits.homePull,
+        homeRadius: c.homeRadius,
+        avoid: ctx.others,
+        avoidDist: c.avoidDist,
+      });
       if (wp) {
         this.state = 'walk';
         this.target = wp;
+        this.speed = this.walkSpeed();
         return;
       }
     } else if (choice === 1) {
@@ -229,7 +272,14 @@ export class Autonomy {
     return !o.some((r) => pointInRect(r, spot.x, spot.y) || segmentIntersectsRect(this.x, this.y, spot.x, spot.y, r));
   }
 
+  /** This walk's speed: his own pace, varied a little each time (only draws a random number if he varies). */
+  private walkSpeed(): number {
+    const j = this.traits.paceJitter;
+    return this.cfg.walkSpeed * this.traits.pace * (j > 0 ? 1 + (this.rng() * 2 - 1) * j : 1);
+  }
+
   private goTo(spot: BowlSpot, purpose: 'food' | 'water'): void {
+    this.speed = this.walkSpeed();
     this.state = 'walk';
     this.target = { x: spot.x, y: spot.y };
     this.purpose = purpose;
@@ -254,7 +304,7 @@ export class Autonomy {
   }
 
   private sitDuration(): number {
-    return this.between(this.cfg.sitMinMs, this.cfg.sitMaxMs);
+    return this.between(this.cfg.sitMinMs, this.cfg.sitMaxMs) * this.traits.sitScale;
   }
 
   private between(a: number, b: number): number {
