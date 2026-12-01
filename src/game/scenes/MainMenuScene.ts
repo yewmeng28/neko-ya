@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
+import { openAccount } from '../../ui/account';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -40,7 +41,18 @@ export class MainMenuScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.tweens.add({ targets: prompt, alpha: 0.3, duration: 900, yoyo: true, repeat: -1 });
 
-    this.input.once('pointerup', () => this.scene.start('Cafe'));
+    // A small button for the account and cloud-save screen (a DOM overlay). Tapping it must not also start the game.
+    const account = this.add
+      .text(cx, LOGICAL_HEIGHT - 70, '☁ account & saves', { fontFamily: 'monospace', fontSize: '12px', color: css(PAL.creamShade) })
+      .setOrigin(0.5)
+      .setPadding(14, 10)
+      .setInteractive();
+    account.on('pointerup', () => openAccount());
+
+    // Tap anywhere else to open the café (and unlock sound).
+    this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (over.length === 0) this.scene.start('Cafe');
+    });
 
     // Dev shortcut: /?scene=Cafe, Play or Poses skips the title screen. Stripped from production builds.
     const target = import.meta.env.DEV ? new URLSearchParams(location.search).get('scene') : null;

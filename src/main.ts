@@ -3,6 +3,8 @@ import './styles/main.css';
 import { createGameConfig } from './game/config';
 import { audio } from './game/audio/audio';
 import { persistence } from './game/save';
+import { startCloud } from './cloud';
+import { initAccount } from './ui/account';
 
 // Audio must be unlocked by a real user gesture on iOS; this hooks the first touch.
 audio.installUnlockListeners();
@@ -12,6 +14,8 @@ async function start(): Promise<void> {
   // and never waits more than a few seconds: a bad save or broken storage just means a fresh start.
   await persistence.init();
   persistence.start();
+  // Online saving (Supabase) switches on when this build has the settings; never blocks or breaks the game.
+  initAccount(startCloud());
   new Phaser.Game(createGameConfig('game'));
 }
 

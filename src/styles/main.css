@@ -33,3 +33,34 @@ body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+/* ---- Account & saves overlay (src/ui/AccountUI.ts) ---- */
+.acc-hidden { display: none !important; }
+.acc-overlay {
+  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(59, 42, 32, 0.72);
+}
+.acc-panel {
+  width: min(100%, 380px); max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 18px 16px;
+  background: #f6ead3; color: #3b2a20; border: 3px solid #3b2a20; border-radius: 10px;
+  font: 14px/1.4 ui-monospace, Menlo, monospace; -webkit-overflow-scrolling: touch; user-select: text; -webkit-user-select: text;
+}
+.acc-panel h2 { margin: 0 0 10px; font-size: 18px; }
+.acc-panel p { margin: 6px 0; }
+.acc-small { font-size: 12px; color: #6a4229; }
+.acc-msg { min-height: 1.2em; color: #c2674a; }
+.acc-note { font-size: 12px; color: #6a4229; margin-bottom: 6px; }
+.acc-or { text-align: center; margin: 6px 0; color: #6a4229; }
+.acc-actions, .acc-conflict { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.acc-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.acc-btn {
+  font: inherit; padding: 10px 12px; min-height: 44px; border: 2px solid #3b2a20; border-radius: 8px;
+  background: #e8d6b5; color: #3b2a20; cursor: pointer;
+}
+.acc-primary { background: #8fae7e; }
+.acc-danger { background: #e0a0a0; }
+.acc-email { font: inherit; font-size: 16px; /* 16px stops iOS zooming in on focus */ padding: 10px; border: 2px solid #3b2a20; border-radius: 8px; background: #fff; color: #3b2a20; }
+.acc-cmp { display: flex; gap: 8px; }
+.acc-cmp > div { flex: 1; padding: 8px; background: #e8d6b5; border-radius: 6px; }
+.acc-cmp em { display: block; font-style: normal; font-weight: bold; margin-bottom: 4px; }
