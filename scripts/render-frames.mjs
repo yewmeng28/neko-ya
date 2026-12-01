@@ -1,28 +1,39 @@
-// Renders every frame file in src/game/art/cats/<cat>/*.txt to a contact sheet PNG so the
+// Renders every frame file in src/game/art/cats/<folder>/*.txt to a contact sheet PNG so the
 // art can be reviewed without running the game.
-// Usage: node scripts/render-frames.mjs [cat] [scale]   -> .preview/<cat>-frames.png
+// Usage: node scripts/render-frames.mjs [folder] [scale] [size] [cat]   -> .preview/<cat>-frames.png
+//   folder: frame folder under src/game/art/cats (default: template)   cat: mochi (default), yuki or kuro
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const cat = process.argv[2] ?? 'mochi';
+const folder = process.argv[2] ?? 'template';
+const cat = process.argv[5] ?? 'mochi';
 const scale = Number(process.argv[3] ?? 8);
 const SIZE = Number(process.argv[4] ?? 32);
-const dir = `src/game/art/cats/${cat}`;
+const dir = `src/game/art/cats/${folder}`;
 
+// Fur colours per cat. Keep in sync with src/game/data/cats.ts (this script cannot import TypeScript).
+const FUR = {
+  mochi: { base: 0xe39a4a, light: 0xf0b46c, dark: 0xb86a2e },
+  yuki: { base: 0xe9e4dc, light: 0xfaf8f4, dark: 0x9db0c4, cream: 0xffffff, eye: 0x4a6a8a },
+  kuro: { base: 0x3b3538, light: 0x5a5154, dark: 0x2a2528, cream: 0x544a4d, eye: 0xf2c14e, outline: 0x120e10 },
+};
+const f = FUR[cat];
+if (!f) throw new Error(`unknown cat "${cat}"`);
+const OUTLINE = f.outline ?? 0x3b2a20;
 const COLOURS = {
-  o: 0x3b2a20,
-  b: 0xe39a4a,
-  l: 0xf0b46c,
-  d: 0xb86a2e,
-  c: 0xf6ead3,
+  o: OUTLINE,
+  b: f.base,
+  l: f.light,
+  d: f.dark,
+  c: f.cream ?? 0xf6ead3,
   p: 0xe0a0a0,
-  e: 0x3b2a20,
+  e: f.eye ?? OUTLINE,
   h: 0xf6ead3,
   r: 0x6e1c22,
   t: 0xd9605f,
 };
-const BG = 0xbfe0e6;
-const GRID = 0xa6c8cf;
+const BG = 0xd9a05b; // the café floor, so a cat is judged against what it really stands on
+const GRID = 0xcf965a;
 
 function parseFrames(text) {
   const frames = [];

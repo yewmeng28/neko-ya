@@ -43,15 +43,17 @@ Scaling: Phaser `Scale.FIT`, `pixelArt: true`, `roundPixels: true`. On an iPhone
 | lampGlow | `#ffd98a` | warm light |
 | steel / steelDark | `#b9b4ad` / `#7d7770` | kitchen equipment |
 
-Cat fur ramps (base / light / dark stripe), defined per cat in `src/game/art/cats/<cat>.ts`:
+Cat colours are data, in `src/game/data/cats.ts`. Every cat is the same drawn template painted in its own colours: a three-tone fur ramp (base / light / dark markings), plus optional overrides for the chest and paws (cream), the eyes and the outline.
 
-| Cat | Base | Light | Dark |
-|---|---|---|---|
-| Mochi (orange tabby) | `#e39a4a` | `#f0b46c` | `#b86a2e` |
-| Yuki (planned) | warm white with blue-grey shade | | |
-| Kuro (planned) | near-black with a lifted `#4a3b36` highlight | | |
+| Cat | Base | Light | Dark (markings) | Cream | Eyes | Outline |
+|---|---|---|---|---|---|---|
+| Mochi (orange tabby) | `#e39a4a` | `#f0b46c` | `#b86a2e` | `#f6ead3` (default) | dark (default) | `#3b2a20` (default) |
+| Yuki (white, blue-grey markings) | `#e9e4dc` | `#faf8f4` | `#9db0c4` | `#ffffff` | `#4a6a8a` blue | default |
+| Kuro (black) | `#3b3538` | `#5a5154` | `#2a2528` | `#544a4d` | `#f2c14e` amber | `#120e10` darker |
 
-Cream (`#f6ead3`) is used for muzzle, chest, belly and paws on all cats.
+Why the overrides: a black cat's eyes would vanish into his fur, so Kuro gets amber eyes and a darker outline; Yuki gets blue eyes and the brightest white on her chest so she doesn't wash out. Tests keep every cat readable: eyes must contrast with the fur, the outline with the café floor, and the markings with the coat (`src/game/data/cats.test.ts`). The cream default (`#f6ead3`) is used for muzzle, chest, belly and paws.
+
+To check how a cat looks without running the game: `node scripts/render-frames.mjs template 4 32 yuki`. Keep the colours in that script in sync with `data/cats.ts`.
 
 ## Cat style (the chosen direction: "version 1")
 
@@ -60,7 +62,7 @@ Cream (`#f6ead3`) is used for muzzle, chest, belly and paws on all cats.
 - A **front-facing "big face" cat** modelled on a few third-party pixel-art cat references the owner supplied (used only as style guidance; the images are not kept in the repo).
 - A **mix** of the side-view body with that big head.
 
-The owner preferred version 1: the mix's large glossy eyes read as unsettling, and the side-view animation was nicer. The 48 px drafts (`yawn.txt`, `happy.txt`) remain in `src/game/art/cats/mochi/` but are not loaded.
+The owner preferred version 1: the mix's large glossy eyes read as unsettling, and the side-view animation was nicer. The 48 px drafts (`yawn.txt`, `happy.txt`) remain in `src/game/art/cats/template/` but are not loaded.
 
 Version 1's rules:
 - Side view, facing right; sitting, loaf, walk, relaxed (kneading) and belly-up poses.
@@ -73,8 +75,8 @@ Version 1's rules:
 
 Every cat action is a short sequence of **fully drawn 32 × 32 frames**. There is no puppet/part rigging, rotation or scaling of sprites: motion comes only from the drawings, as in traditional pixel animation.
 
-- **Source of truth:** one text file per animation in `src/game/art/cats/<cat>/<anim>.txt`. Frames are separated by `---`, one character per pixel (legend in `src/game/art/frames.ts`). Text files diff well in git and can be edited in any editor.
-- **Preview:** `node scripts/render-frames.mjs <cat> [scale]` writes `.preview/<cat>-frames.png`, a contact sheet of every frame, so art can be reviewed without running the game.
+- **Source of truth:** one text file per animation in `src/game/art/cats/template/<anim>.txt`. These frames are shared by every cat (they were drawn as Mochi); each cat is the template painted in its own colours, so a new colour of cat needs no new drawing. Frames are separated by `---`, one character per pixel (legend in `src/game/art/frames.ts`). Text files diff well in git and can be edited in any editor.
+- **Preview:** `node scripts/render-frames.mjs [folder] [scale] [size] [cat]` writes `.preview/<cat>-frames.png`, a contact sheet of every frame, so art can be reviewed without running the game.
 - **Runtime:** `art/atlas.ts` packs the frames into one atlas texture (`cat:<id>`, frame names `<anim>_<n>`) and registers a Phaser animation `<id>:<anim>` for each. `entities/CatSprite.ts` plays them.
 - **Replacing with real art:** an artist can supply a PNG atlas using the same frame names (e.g. exported from Aseprite or Piskel); only the atlas builder changes. No game code does.
 - Cats face right and are mirrored for left.

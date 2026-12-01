@@ -28,7 +28,7 @@ A cozy pixel-art cat café for your phone. It's an installable web game (PWA) bu
 
 The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the cat interaction prototype, is implemented** and waiting on real-phone tuning:
 
-- **Mochi**, an orange tabby, drawn as frame-by-frame pixel art (idle, blink, sleep, walk, relaxed kneading, roll over, belly-up).
+- **Three cats:** **Mochi** (orange tabby, playful), **Yuki** (white, calm and a little shy) and **Kuro** (black, curious and restless). Each wanders, naps and is saved on their own. They share one set of frame-by-frame pixel animations (idle, blink, sleep, walk, relaxed kneading, roll over, belly-up), painted in their own colours, and differ in personality: Yuki warms up slowly and rarely rolls over, Kuro never sits still, Mochi rolls over for anyone.
 - **A close-up play screen:** tap a cat in the café and the camera zooms in on him, so he's big enough to pet comfortably. A back button returns to the café, and nothing resets when you go in and out.
 - **Petting:** drag a finger over him. The head, chin and back each respond; a quick scratch is different from a slow stroke; a resting finger is gentle.
 - **A purr that follows your touch**, synthesised live: a whisper at first, deeper as he enjoys it, fading out naturally.
@@ -36,7 +36,7 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **Automatic saving:** progress is written to your device (IndexedDB) every few seconds and whenever you leave the page, in a versioned format so old saves keep working after updates. Close the app and he's where you left him.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy.
 
-Next up (Phase 2): Yuki and Kuro, personalities, feeding and playing, friendship that persists.
+Next up (Phase 2): personality-specific reactions (Yuki avoiding belly rubs until she trusts you, Kuro grabbing your finger), needs, feeding and playing, friendship hearts and a cat profile panel.
 
 ## How to play
 
@@ -64,8 +64,8 @@ Handy URLs while developing (add to the address):
 |---|---|
 | `/?debug` | An overlay with FPS, the touch areas, petting zones, intensity, comfort, audio state, the cat AI's state and the save status |
 | `/?scene=Cafe` | Skips the title screen (dev server only) |
-| `/?scene=Play` | Opens the play screen directly (dev server only) |
-| `/?scene=Poses` | Gallery of every animation (dev server only) |
+| `/?scene=Play&cat=kuro` | Opens the play screen directly, for any cat (dev server only) |
+| `/?scene=Poses&cat=yuki` | Gallery of every animation for one cat: `mochi`, `yuki` or `kuro` (dev server only) |
 
 All the interaction feel lives in [`src/game/tuning.ts`](src/game/tuning.ts) and [`src/game/data/cats.ts`](src/game/data/cats.ts) so it's easy to tweak on a real phone.
 
@@ -77,9 +77,9 @@ Pushing to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy
 
 ```text
 src/game/
-  art/        frame format, sprite atlas, palette; cats/mochi/*.txt are the hand-drawn frames
+  art/        frame format, sprite atlas, palette; cats/template/*.txt are the hand-drawn frames every cat shares
   audio/      Web Audio synth: purr, mew, chirp, and the iOS unlock
-  data/       cat traits, petting zones, café layout (data-driven, so new cats are mostly data)
+  data/       the cats (colours, personality, favourites), petting zones, café layout; a new cat is mostly an entry in cats.ts
   entities/   CatSprite
   systems/    PettingSystem, PetBehaviour, Autonomy, selection, hit areas (mostly pure and tested)
   scenes/     Boot, Preload, MainMenu, Cafe, Play (+ a dev-only animation gallery)
