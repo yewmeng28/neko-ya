@@ -9,7 +9,7 @@ Status: **v0.1 (placeholder phase).** Placeholders are drawn in code (`src/game/
 | Logical canvas | 360 × 640 (portrait) |
 | Environment tile | 16 × 16 px |
 | Cat frame (Phase 1) | 32 × 32 px per frame, origin bottom-centre, feet on the last row (y = 31) |
-| Customer frame | 24 × 40 px |
+| Visiting cats | the same 32 × 32 px cat frames, repainted (coat, markings, collar) |
 | Furniture | multiples of 8 px |
 | Food/drink icon | 16 × 16 px |
 | UI icon | 16 × 16 px |
@@ -86,7 +86,7 @@ Every cat action is a short sequence of **fully drawn 32 × 32 frames**. There i
 
 Cats: chibi, a large head with small triangular ears, a curled tail, and a cream chest and muzzle. We establish the template for Mochi first and derive Yuki and Kuro from the approved drawings.
 
-Customers: 3-head proportions, 24 × 40 px, simple palette swaps for variety.
+Visiting cats: the same template and animations as the residents, with palette swaps and small accessories (collars, scarves, bandanas) for variety. There are no human characters; the player is the unseen human. Café furniture is drawn at cat height.
 
 ## Animation conventions
 

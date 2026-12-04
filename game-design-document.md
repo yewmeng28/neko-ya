@@ -1,3 +1,5 @@
+> **Superseded.** This is the original brief, with human customers. The current design, a café *for cats*, is in [`docs/GDD.md`](docs/GDD.md).
+
 # NEKO-YA — Game Design Document & Implementation Brief
 
 **Working title:** Neko-ya (ねこや)  

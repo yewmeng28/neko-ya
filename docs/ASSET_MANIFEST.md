@@ -26,7 +26,7 @@ All current visuals are **code-drawn placeholders** created for this project (no
 | Eating crunches and pouring | Phase 2 (placeholder done) | Synthesised in code too (`AudioSystem.eat`, `pour`) |
 | Purr, meow, chirp (fallback) | Phase 1 (placeholder done) | Currently **synthesised in code** with Web Audio (`src/game/audio/AudioSystem.ts`; no files, no licence needed). Real CC0 recordings can replace them later; record licence here |
 | Café music loop, ambience | Phase 6 | CC0 sources only (Kenney, OpenGameArt); check licence before adding |
-| Customer sprites, food/drink icons | Phase 3 / 4 | |
+| Visitor cat variants (coats, collars), cat-height furniture, food/drink icons | Phase 3 / 4 / 5 | The placeholder counter, tables and chairs in CafeScene get redrawn at cat height |
 
 ## Rules
 

@@ -2,7 +2,7 @@
 
 **Working title:** Neko-ya (ねこや)  
 **Tagline:** A little café, a lot of whiskers.  
-**Genre:** Cozy pixel-art café management / cat collection simulator  
+**Genre:** Cozy pixel-art café-for-cats management / cat collection simulator  
 **Platform:** Mobile-first web game / installable PWA  
 **Primary device:** iPhone (Safari / Add to Home Screen)  
 **Hosting:** GitHub Pages  
@@ -11,15 +11,19 @@
 **Engine:** Phaser 3 + TypeScript  
 **UI:** HTML/CSS where appropriate; avoid introducing React unless the interface genuinely needs it.
 
+> **Revision, 2026-12-04: the concept is now a café *for cats*.** The guests are cats, and every dish, drink, seat and upgrade is made for them. The resident cats (Mochi, Yuki and Kuro to begin with) are the café's friends *and its staff*. Sections 1, 4, 5, 8, 9, 10, 11, 12, 14 and 16 were rewritten for this; the rest of the document is unchanged. Earlier drafts had human customers; none of that was built.
+>
+> **Status:** Phases 0 and 1 are implemented; Phase 2 is mostly implemented (see the status notes in section 14).
+
 ---
 
 # 1. Vision
 
-Neko-ya is a cozy Japanese-inspired cat café simulator where the player owns and operates a small café filled with cats.
+Neko-ya is a cozy Japanese-inspired café **for cats**. The player owns and runs a small café whose guests are cats: neighbourhood cats wander in, find a seat that suits them, order from a menu made for them (tuna, salmon, warm milk, catnip tea) and leave little gifts when they are happy. The food, the drinks, the seats and every upgrade are all designed around what a cat would love.
 
-The player manages customers, prepares drinks and snacks, decorates the café, adopts new cats and gradually expands the business.
+A few resident cats live at the café: Mochi, Yuki and Kuro to begin with. They are the player's friends, and they are also the café's **staff**: a host, a barista and a runner, each suited to their personality. Friendship with a resident decides how much they will take on.
 
-However, the cats are the emotional centre of the game.
+The cats are the emotional centre of the game.
 
 They should not feel like static decorations or collectible icons. They should feel like little creatures with their own personalities, moods, routines and reactions.
 
@@ -32,6 +36,7 @@ The player should be able to:
 - Feed it treats and play with it.
 - Build a friendship with each cat over time.
 - Discover each cat's individual personality and favourite interactions.
+- Serve visiting cats what they are craving, and make their seats ever more comfortable.
 
 The café management provides the long-term gameplay and progression, while the cats provide the charm and emotional connection that make players want to return.
 
@@ -40,10 +45,11 @@ The café management provides the long-term gameplay and progression, while the 
 1. **Cozy, not stressful.** No harsh penalties, aggressive timers or punishing gameplay.
 2. **Cats come first.** Cat interactions must feel satisfying before management systems become complicated.
 3. **Short, rewarding sessions.** Players should be able to make meaningful progress in 5–15 minutes.
-4. **A living environment.** Cats and customers should move and behave independently.
+4. **A living environment.** Resident and visiting cats should move and behave independently.
 5. **Progression without pressure.** The café grows through active play, not by punishing players for being offline.
 6. **Mobile-first.** Every interaction must be comfortable on an iPhone touchscreen.
 7. **Offline-friendly.** The game should work without an account or backend.
+8. **Made for cats.** The player is the unseen human who looks after the café; everything on the menu, every seat and every upgrade exists for the cats. Nothing is aimed at human customers, and nothing a cat shouldn't eat is ever served.
 
 ---
 
@@ -79,19 +85,19 @@ src/
       CafeScene.ts
     entities/
       Cat.ts
-      Customer.ts
+      VisitorCat.ts
       Furniture.ts
     systems/
       CatBehaviourSystem.ts
       PettingSystem.ts
-      CustomerSystem.ts
+      VisitorSystem.ts
       CafeManagementSystem.ts
       EconomySystem.ts
       ProgressionSystem.ts
       AudioSystem.ts
     data/
       cats.ts
-      customers.ts
+      visitors.ts
       recipes.ts
       furniture.ts
       upgrades.ts
@@ -122,7 +128,7 @@ The exact structure can evolve, but preserve separation between:
 - Rendering and animation.
 - Game state and business logic.
 - Cat behaviour and interaction.
-- Customer behaviour.
+- Visitor behaviour.
 - Save/load functionality.
 - UI presentation.
 
@@ -194,14 +200,14 @@ Prioritise the following assets:
 
 1. Café interior background.
 2. Floor and wall tiles.
-3. Counter and coffee machine.
-4. Tables and chairs.
+3. Counter and kitchen stations (cat-height).
+4. Cat-height tables, cushions and perches.
 5. Windows and plants.
 6. Cat beds and cushions.
 7. Cat tree and scratching post.
 8. Three initial cat sprites.
-9. Customer sprites.
-10. Basic food and drink icons.
+9. Visiting-cat variations (coats, markings, collars).
+10. Cat-safe food and drink icons.
 
 Use reusable sprite sheets and animation atlases where practical.
 
@@ -238,25 +244,26 @@ A typical play session should follow this structure.
 ## Morning preparation
 
 The player enters the café and:
-- Checks on the cats.
-- Refills food and water bowls.
-- Cleans up if necessary.
-- Prepares ingredients.
-- Checks the café's condition.
+- Checks on the resident cats, and says good morning to the staff.
+- Refills the food and water bowls.
+- Tidies up fur and crumbs if necessary.
+- Stocks ingredients at the counter.
+- Checks the café's comfort.
 
 ## Open the café
 
-Customers begin arriving.
+Visiting cats begin arriving.
 
 They:
-1. Enter the café.
-2. Find an available seat.
-3. Place an order.
-4. Wait for their food or drink.
-5. Enjoy the café and interact with the cats.
-6. Pay and leave.
+1. Wander in from the street.
+2. Find a seat that suits them.
+3. Order: a thought bubble shows what they are craving.
+4. Wait, napping or washing a paw (they never lose patience).
+5. Are served.
+6. Enjoy the café, and the company of the other cats.
+7. Leave a gift (fish coins or a little treasure) when they are happy, and go.
 
-The player prepares and serves orders.
+The player prepares orders at the kitchen counter and serves them (see section 8). As the café grows, the staff take over the routine orders.
 
 ## Spend time with the cats
 
@@ -271,21 +278,22 @@ Between orders, the player can:
 ## Close the café
 
 At the end of a session:
-- Collect earnings.
-- Review customer satisfaction.
-- Review cat happiness and friendship progress.
+- Collect the gifts.
+- Review visitor happiness.
+- Review the residents' happiness, friendship progress and how the staff did.
 - Receive experience points.
 - Unlock rewards where applicable.
 
 ## Upgrade
 
-Spend earnings on:
-- Furniture.
-- Equipment.
-- Recipes.
+Spend fish coins on:
+- Cat-height furniture and seating.
+- Better kitchen equipment.
+- Recipes and ingredients.
 - Decorations.
-- Additional seating.
+- Additional seats.
 - Cat facilities.
+- Staff training.
 - Café expansions.
 
 The player can reopen the café whenever they wish.
@@ -297,6 +305,10 @@ Do not implement aggressive real-time depletion.
 Cats should not starve, become ill or lose friendship simply because the player has not opened the game for a few days.
 
 The initial game should primarily progress while the player is actively playing.
+
+### No impatience
+
+A waiting cat never loses patience, storms off or leaves a bad review. Waiting cats nap, groom or watch the room. Time spent petting a resident cat or in the kitchen is never "neglect".
 
 ---
 
@@ -314,6 +326,7 @@ Start with three cats.
 - Favourite activity: Chasing feather toys.
 - Favourite treat: Tuna.
 - Special behaviour: Frequently rolls over for belly rubs.
+- Role at the café: **Host and entertainer** (see "Staff" below).
 
 ### Yuki
 - Appearance: White cat with blue or grey accents.
@@ -321,6 +334,7 @@ Start with three cats.
 - Favourite activity: Sleeping near windows.
 - Favourite treat: Salmon.
 - Special behaviour: Slow-blinks when comfortable and gradually warms up to the player.
+- Role at the café: **Barista**, once she trusts the player.
 
 ### Kuro
 - Appearance: Black cat.
@@ -328,8 +342,33 @@ Start with three cats.
 - Favourite activity: Exploring shelves and hiding behind furniture.
 - Favourite treat: Chicken.
 - Special behaviour: Occasionally bats at objects and approaches the player unexpectedly.
+- Role at the café: **Runner**.
 
 These are initial character concepts. Keep cat definitions data-driven so additional cats can be added without rewriting the behaviour system.
+
+## Visiting cats (the customers)
+
+Cats from the neighbourhood wander in as customers. A visitor uses the **same behaviour system as a resident**: the same needs, personality traits and autonomous behaviours, so they nap, groom, wander and react to petting in the same way. They are generated from data (coat, markings, collar, personality, favourite order, preferred seat) so a new kind of visitor is mostly a data entry. Visitor types are listed in section 8.
+
+A visitor does not need to be saved individually. A **regular** (a visitor who keeps coming back) is, and may be adopted (section 9).
+
+## Staff
+
+The resident cats double as the café's staff. Each role suits a personality, and the traits already in the game drive how well they do it.
+
+| Cat | Role | What they do |
+|---|---|---|
+| Mochi | Host and entertainer | Greets arriving cats, puts shy visitors at ease, and entertains waiting cats with the feather wand, which raises their satisfaction. |
+| Yuki | Barista | Brews drinks slowly but well, and naps by the window between orders. |
+| Kuro | Runner | Carries dishes to tables fastest, and sometimes gets distracted by something to bat at (charming, never a penalty). |
+
+Rules:
+- **Friendship unlocks roles.** A trial shift at about two hearts, a skilled worker at about four. A shy cat takes the job only once she trusts the player.
+- **Staff have skill levels,** which training (paid for with coins) raises.
+- **Staff are paid in treats and naps, not coins.** They have energy like any cat, so they need feeding and resting, and they can be rotated. Looking after them is part of the game, never a punishment.
+- **Staff automate the routine.** The player starts hands-on, and staff take over the common orders as the café grows, leaving the player free for petting and special requests.
+- **Cosmetics:** aprons and hats are unlocked as upgrades.
+- **Later:** adopted strays can become staff with their own specialities.
 
 ## Cat data model
 
@@ -349,6 +388,7 @@ Each cat should have:
 - Current behaviour.
 - Position in the café.
 - Animation state.
+- Staff role and skill level (resident cats).
 
 Separate persistent attributes from temporary runtime state.
 
@@ -389,7 +429,7 @@ Implement a state-based behaviour system with behaviours such as:
 - Looking around.
 - Approaching the player.
 - Interacting with furniture.
-- Interacting with customers.
+- Interacting with visiting cats.
 
 Behaviour selection should consider:
 - Personality.
@@ -598,100 +638,109 @@ Test on a real iPhone.
 
 # 8. Café Management
 
-Once the cat interaction prototype is working, introduce café management.
+The café is run **for cats**. Every dish, drink and seat is made for them, and everything served is cat-safe: no chocolate, no coffee, no onion, and lactose-free milk.
 
-## Customer lifecycle
+Once the cat interaction prototype is working, café management builds on it. The cats' needs, personalities and behaviour are already in place; visiting cats reuse all of them.
 
-Each customer should:
-1. Spawn outside the café.
+## Visitor lifecycle
+
+Each visiting cat should:
+1. Wander in from outside.
 2. Enter.
-3. Find an available seat.
+3. Find an available seat that suits their personality (see section 10).
 4. Sit down.
-5. Place an order.
-6. Wait for service.
+5. Order: a thought bubble shows what they want.
+6. Wait. They nap, groom or watch the room, and never leave angry.
 7. Receive their order.
-8. Enjoy their visit.
-9. Pay.
+8. Enjoy their visit, and the company of the other cats, residents included.
+9. Leave a gift.
 10. Leave.
 
-Customers should have simple state machines.
+Visitors have simple state machines on top of the existing cat behaviour. Avoid overly complex pathfinding initially: use predefined walkable areas and simple movement targets (the café layout already provides these).
 
-Avoid overly complex pathfinding initially. Use predefined walkable areas and simple movement targets.
+## Initial visitor types
 
-## Initial customer types
-
-| Customer | Personality | Behaviour |
+| Visitor | Personality | Behaviour |
 |---|---|---|
-| Office worker | Busy | Prefers quick coffee |
-| Student | Relaxed | Prefers affordable food |
-| Cat enthusiast | Affectionate | Spends more time with cats |
-| Tourist | Curious | Likes special menu items |
-| Regular | Familiar | Has favourite drinks and cats |
+| Stray | Shy, cautious | Sits near exits and hiding spots, wants a quiet seat and simple food, warms up to regulars. Can be adopted over time. |
+| Kitten | Playful | Chases toys, wants small portions and play, leaves small gifts quickly. |
+| Elder cat | Slow, content | Wants a soft cushion and warm milk, stays a long time, leaves generous gifts. |
+| Fancy cat | Particular | Wants premium dishes on a raised shelf, and gifts well when pleased. |
+| Wanderer | Curious | Likes special menu items; new faces every day. |
+| Regular | Familiar | Has a favourite order and a favourite seat; becomes a friend and may be adopted. |
 
-Customers should have simple visual variations and dialogue.
+Visitors have simple visual variations (coats, markings, collars) from the shared cat frames and palettes, and a few lines of dialogue (mews and thoughts).
 
-## Customer satisfaction
+## Visitor satisfaction
 
 Influenced by:
-- Waiting time.
-- Order accuracy.
+- Waiting time (gently: a long wait only dulls the mood, never ruins it).
+- Whether the order is right (a favourite is a delight).
+- How well the seat suits their personality.
 - Café cleanliness.
-- Furniture and comfort.
-- Cat interactions.
+- The company of other cats and the resident staff.
 - Menu variety.
 
-Do not make satisfaction overly punishing.
+Do not make satisfaction overly punishing. Satisfaction decides the size of the gift they leave.
 
 ## Initial menu
 
-Start with six items:
+Start with six cat-safe items:
 
 | Item | Category |
 |---|---|
-| Iced Coffee | Drink |
-| Matcha Latte | Drink |
-| Strawberry Cake | Dessert |
-| Taiyaki | Snack |
-| Dango | Snack |
-| Melon Pan | Snack |
+| Tuna Tartare | Food |
+| Salmon Bites | Food |
+| Chicken Morsels | Food |
+| Warm Milk (lactose-free) | Drink |
+| Catnip Tea | Drink |
+| Fish Taiyaki | Snack |
 
-Keep recipes data-driven.
+The residents' favourite treats (tuna, salmon, chicken) are on the menu, so favourites connect the café to the cats' friendship. Keep recipes data-driven. Later additions: cat-grass smoothie, bonito-flake rice ball, cream pudding, seasonal specials.
 
-## Food preparation
+## The kitchen screen (preparation)
 
-Use short, satisfying interactions rather than tedious cooking simulations.
+Preparation has its own screen, built the same way as the cat play screen. Tapping the counter zooms the camera in on it and opens a close-up "kitchen counter" scene with a back button.
 
-Examples:
-- Coffee: tap coffee machine, wait for brewing, collect.
-- Matcha latte: select matcha, add milk, finish drink.
-- Strawberry cake: select prepared slice and plate it.
-- Taiyaki: select and serve.
+- **Order tickets** along the top, each with the ordering cat's portrait.
+- **Stations**, one per kind of recipe, each a short 3 to 6 second interaction rather than a cooking simulation:
+  - Fish board: tap to slice (tuna, salmon).
+  - Milk pot: pour, heat, tap when it steams (warm milk).
+  - Tea kettle: add leaves, steep, pour (catnip tea).
+  - Taiyaki iron: press and flip.
+- **A serving shelf** where finished dishes wait.
 
-The initial system should be simple enough to implement quickly.
+Rules:
+- No timers and no failure states. Orders queue, are saved, and wait patiently.
+- Keep it simple enough to implement quickly.
+- The staff appear at the counter: Yuki brews as a barista, and as staff gain skill they prepare the routine orders themselves.
 
-Later, staff can automate common orders.
+## Serving
 
----
+Back in the café, tap a waiting cat who has a ready dish to deliver it (the matching dish is taken from the serving shelf). Later, the runner carries dishes to tables for the player.
 
 # 9. Economy and Progression
 
 ## Currency
 
-Use coins as the primary currency.
+Use **fish coins** (called "coins" in code) as the primary currency.
+
+Cats never hand over money. They leave **gifts**: a few fish coins, or a little treasure (a shiny button, a feather) that is worth coins.
 
 Earn coins through:
-- Customer orders.
-- Tips.
+- Gifts from happy visitors, in proportion to how happy they are.
+- Bigger gifts from regulars and from cats who are fond of the café.
 - Café milestones.
 - Special visitors.
 - Daily active-play rewards, if appropriate.
 
 Spend coins on:
-- Furniture.
-- Recipes.
-- Equipment.
+- Cat-height furniture and seating.
+- Recipes and ingredients.
+- Kitchen equipment.
 - Cat facilities.
 - Decorations.
+- Staff training.
 - Café expansions.
 
 Avoid introducing premium currency or real-money purchases in the initial game.
@@ -699,54 +748,61 @@ Avoid introducing premium currency or real-money purchases in the initial game.
 ## Experience and levels
 
 The café gains experience from:
-- Serving customers.
+- Serving visitors.
 - Discovering recipes.
-- Improving customer satisfaction.
-- Caring for cats.
+- Improving visitor happiness.
+- Caring for the resident cats.
 - Completing milestones.
 
 Level-ups unlock:
 - New furniture.
 - Recipes.
-- Cats.
+- Cats (new visitor types).
 - Café features.
 - Room expansions.
+- Staff roles.
+
+## Staff upkeep
+
+Staff are paid in treats and naps, not coins (section 5). Keeping them fed, rested and fond of the player is the "wage". Training them costs coins.
 
 ## Adoption
 
-New cats can arrive as strays outside the café.
+Visitors can become residents.
 
 The player can:
-1. Notice a stray cat.
-2. Leave food outside.
+1. Notice a shy visitor or a stray outside.
+2. Leave their favourite food.
 3. Gradually build trust.
-4. Discover its personality.
-5. Eventually adopt it.
+4. Discover their personality.
+5. Eventually adopt them as a resident (who may later take on a staff role).
 
 Some rare cats may require particular furniture, café levels or environmental conditions.
 
 Do not make adoption dependent on real-world waiting periods.
 
----
-
 # 10. Furniture and Decoration
 
-Furniture should be both decorative and functional.
+Everything is made for cats. Furniture is both decorative and functional: it decides which seats visitors can use, how comfortable they are, and how happy and rested the residents are.
 
 Initial examples:
 
 | Furniture | Effect |
 |---|---|
-| Cat tree | Improves cat happiness |
-| Soft cushion | Improves energy recovery |
-| Large window | Attracts curious cats |
-| Premium table | Increases customer comfort |
-| Aquarium | Improves customer satisfaction |
+| Cat-height table ("tuna bar") | A dining seat at the right height for visitors |
+| Raised dining shelf | A premium seat that fancy cats love |
+| Soft cushion | Comfortable for elders; improves energy recovery |
+| Igloo bed | An enclosed seat where shy cats and strays feel safe |
+| Window perch | A sunny seat that attracts curious cats (Yuki's favourite) |
+| Cat tree balcony | High seats for playful cats like Kuro; improves happiness |
 | Scratching post | Provides cat entertainment |
 | Food bowl | Allows feeding |
 | Water bowl | Allows drinking |
-| Cat bed | Provides sleeping location |
-| Indoor plant | Improves café atmosphere |
+| Cat bed | Provides a sleeping location |
+| Aquarium ("fish TV") | Improves visitor satisfaction |
+| Cat-grass planter | Improves atmosphere, and is a snack |
+
+**Seat preferences.** A cat's personality (and later age) decides which seats they like: shy cats prefer enclosed igloos, playful ones high perches, elders soft cushions. A seat that matches raises satisfaction, so upgrades have a purpose beyond looks.
 
 Furniture should be represented by reusable data definitions.
 
@@ -761,6 +817,8 @@ Eventually allow:
 
 Do not implement a complicated drag-and-drop furnishing editor in the first milestone.
 
+The placeholder counter, coffee machine, tables and chairs in the current café scene are stand-ins from the earlier concept and will be redrawn at cat height.
+
 ---
 
 # 11. Expansion Roadmap and Future Content
@@ -770,9 +828,9 @@ The game should have a clear progression path.
 ## Level 1 — Little Café
 
 - One room.
-- Two customer tables.
-- One counter.
-- Three initial cats.
+- Two cat-height tables.
+- One counter with a small kitchen.
+- Three resident cats, who are also the first staff, plus visiting cats.
 - Basic menu.
 - Basic cat facilities.
 
@@ -798,7 +856,7 @@ The game should have a clear progression path.
 - Premium facilities.
 - Rare cats.
 - More elaborate decoration.
-- Special customer events.
+- Special visitor events.
 
 ## Future biome expansions
 
@@ -823,10 +881,10 @@ Each biome should introduce:
 - Cat scrapbook and photo mode.
 - Seasonal events: cherry blossom, summer festival, Halloween, Christmas.
 - Souvenir shop: plushies, postcards and keychains.
-- Regular customers with personal stories.
+- Regular visitors with personal stories.
 - Cat adoption stories.
 - Additional recipes.
-- Staff hiring and automation.
+- More staff roles, and adopted strays as staff.
 - Multiple café locations.
 
 Keep these out of the MVP unless the core game is already polished.
@@ -841,7 +899,7 @@ The main screen should be the café itself.
 
 The player should see:
 - Cats moving around.
-- Customers entering and sitting.
+- Visiting cats arriving and sitting.
 - Furniture and decorations.
 - The counter and kitchen.
 - A compact HUD.
@@ -853,7 +911,7 @@ The café should feel alive even when the player is not touching anything.
 Use four primary sections:
 
 1. **Café** — Main gameplay.
-2. **Cats** — Cat collection, profiles and friendship.
+2. **Cats** — Cat collection, profiles, friendship and the staff roster.
 3. **Shop** — Furniture, upgrades and recipes.
 4. **Album** — Cat photographs and discoveries.
 
@@ -864,10 +922,14 @@ Keep the main HUD compact.
 Display:
 - Café level.
 - Coins.
-- Current customer count.
+- Cats currently in the café.
 - Navigation.
 
 Do not cover the café or cats with large UI panels.
+
+## Kitchen screen
+
+Reached by tapping the counter in the café (not a navigation tab). See section 8 for what is on it: order tickets, preparation stations and the serving shelf, with a back button in the thumb zone.
 
 ## Cat profile panel
 
@@ -957,6 +1019,8 @@ Do not implement all systems at once.
 
 ## Phase 0 — Project foundation and art direction
 
+**Status: implemented.**
+
 Objectives:
 - Initialise the TypeScript + Phaser + Vite project.
 - Configure GitHub Pages deployment.
@@ -979,6 +1043,8 @@ Acceptance criteria:
 - No horizontal scrolling.
 
 ## Phase 1 — Cat interaction prototype
+
+**Status: implemented** (awaiting real-phone tuning).
 
 **This is the most important early milestone. Prioritise quality over feature quantity.**
 
@@ -1003,7 +1069,7 @@ Implement:
 
 The prototype should have a simple café background.
 
-Do not implement customer management or the economy yet.
+Do not implement visiting cats, the kitchen or the economy yet.
 
 Acceptance criteria:
 - Player can select the cat reliably using touch.
@@ -1020,6 +1086,8 @@ Acceptance criteria:
 **Do not move on until this phase is genuinely enjoyable.**
 
 ## Phase 2 — Cat behaviour and collection
+
+**Status: mostly implemented**: Yuki and Kuro, personalities, needs, feeding, playing with the feather wand, friendship hearts and saving (including optional cloud saves). Remaining: the cat profile panel and the initial adoption system.
 
 Implement:
 - Yuki and Kuro.
@@ -1040,58 +1108,63 @@ Acceptance criteria:
 - Friendship persists after reloading.
 - Cats can eat, sleep, play and interact with furniture.
 
-## Phase 3 — Café environment and customers
+## Phase 3 — Café environment and visiting cats
 
 Implement:
-- Customer spawning.
-- Customer movement.
-- Seating.
-- Ordering.
+- Visitor spawning.
+- Visitor movement.
+- Seating, with personality-matched seat preferences.
+- Ordering (thought bubbles).
 - Waiting.
 - Serving.
-- Payment.
-- Customer satisfaction.
+- Gifts.
+- Visitor satisfaction.
 - Basic dialogue.
 
 Acceptance criteria:
-- Customers can enter and leave.
-- Customers find available seats.
+- Visiting cats can enter and leave.
+- Visitors find available seats, preferring ones that suit them.
 - Orders are represented clearly.
-- Player can serve customers.
-- Revenue is awarded correctly.
-- Customers do not become stuck or overlap excessively.
+- Player can serve visitors.
+- Gifts are awarded correctly.
+- Visitors do not become stuck or overlap excessively.
+- Waiting visitors never become impatient or leave unhappy.
 
-## Phase 4 — Café management and economy
+## Phase 4 — Kitchen, café management and economy
 
 Implement:
-- Initial recipes.
-- Food preparation.
+- The kitchen screen (zoom from the counter, order tickets, stations, serving shelf).
+- Initial cat-safe recipes.
+- Food and drink preparation.
 - Inventory.
-- Coins.
+- Fish coins.
 - Experience.
 - Café levels.
 - Basic upgrades.
+- First staff roles (host, barista, runner), unlocked by friendship, with training.
 - End-of-session summary.
 
 Acceptance criteria:
 - Orders consume appropriate ingredients.
-- Successful orders award coins and experience.
+- Successful orders earn gifts and experience.
 - Upgrades persist.
+- Staff roles unlock with friendship and can take over routine orders.
 - Progression is balanced enough for a short play session.
 
 ## Phase 5 — Decoration and customisation
 
 Implement:
-- Furniture shop.
+- Furniture shop (cat-height tables, cushions, igloo beds, perches, trees).
 - Purchase and ownership.
 - Furniture placement.
-- Functional furniture effects.
+- Functional furniture effects, including seat preferences.
 - Basic room customisation.
+- Staff cosmetics.
 
 Acceptance criteria:
 - Purchased furniture persists.
 - Furniture can be placed and moved.
-- Cats can interact with selected furniture.
+- Cats use the furniture that suits them.
 - Furniture effects are reflected in game state.
 
 ## Phase 6 — Save, PWA and polish
@@ -1121,7 +1194,7 @@ Only after the core game is stable:
 - More recipes.
 - More furniture.
 - Garden expansion.
-- Special customers.
+- Special visitors, more staff roles, and adopted strays as staff.
 - Cat scrapbook.
 - Seasonal events.
 - Additional biomes.
@@ -1193,11 +1266,12 @@ The first complete playable version should contain:
 
 **Café**
 - One room.
-- Basic furniture.
-- Customer spawning and seating.
-- Five customer types.
-- Six menu items.
-- Basic order preparation and serving.
+- Basic cat-height furniture.
+- Visitor spawning and seating.
+- Five visitor types.
+- Six cat-safe menu items.
+- The kitchen screen: basic order preparation and serving.
+- Resident cats as staff (host, barista, runner), unlocked by friendship.
 
 **Progression**
 - Coins.
