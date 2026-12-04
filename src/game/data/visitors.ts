@@ -22,6 +22,8 @@ export interface VisitorKind {
   lines: { arrive: string; order: string; served: string; leave: string };
   /** How often this kind turns up, relative to the others. */
   weight: number;
+  /** The café level at which they start to visit. */
+  minLevel: number;
 }
 
 export const VISITOR_KINDS: VisitorKind[] = [
@@ -35,6 +37,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
     gift: [1, 2],
     lines: { arrive: 'mew?', order: '...please?', served: 'mrr...', leave: 'thank you' },
     weight: 3,
+    minLevel: 1,
   },
   {
     id: 'kitten',
@@ -46,6 +49,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
     gift: [1, 1],
     lines: { arrive: 'mew mew!', order: 'snack!', served: 'yum yum!', leave: 'bye bye!' },
     weight: 3,
+    minLevel: 1,
   },
   {
     id: 'elder',
@@ -57,6 +61,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
     gift: [2, 4],
     lines: { arrive: 'ah, there we are', order: 'something warm', served: 'lovely', leave: 'until next time' },
     weight: 2,
+    minLevel: 2,
   },
   {
     id: 'fancy',
@@ -68,6 +73,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
     gift: [2, 4],
     lines: { arrive: 'hmm.', order: 'the best, please', served: 'acceptable.', leave: 'adieu' },
     weight: 1,
+    minLevel: 3,
   },
   {
     id: 'wanderer',
@@ -79,6 +85,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
     gift: [1, 3],
     lines: { arrive: 'what is this place?', order: 'surprise me', served: 'ooh', leave: 'see you around' },
     weight: 2,
+    minLevel: 2,
   },
 ];
 

@@ -240,6 +240,20 @@ export interface StaffConfig {
 }
 
 /**
+ * Fish, stock and the café's experience (see Economy). Nothing here can leave the player stuck: orders simply wait, and
+ * a café that is out of an ingredient and out of fish is given a portion on the house.
+ */
+export interface EconomyConfig {
+  /** Experience for serving a visitor: this much, plus up to `xpMood` more for a happy one. */
+  xpServe: number;
+  xpMood: number;
+  /** Total experience needed to reach each café level (index 0 is level 1). */
+  levelXp: number[];
+  /** How many visitors may be in the café at once at each level (index 0 is level 1). */
+  visitorsByLevel: number[];
+}
+
+/**
  * Feel constants in one place. Interaction feel can only be judged on a real phone,
  * so everything worth adjusting lives here rather than being buried in code.
  */
@@ -391,6 +405,12 @@ export const TUNING = {
     waitFloor: 0.7,
     firstMs: 4000,
     gapMs: [12000, 24000],
-    maxVisitors: 3,
+    maxVisitors: 6,
   } satisfies VisitorConfig,
+  economy: {
+    xpServe: 8,
+    xpMood: 6,
+    levelXp: [0, 60, 150, 300, 500],
+    visitorsByLevel: [2, 3, 4, 5, 6],
+  } satisfies EconomyConfig,
 } as const;

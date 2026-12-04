@@ -16,6 +16,8 @@ export type Step =
 export interface Recipe {
   /** The menu item this makes. */
   item: string;
+  /** The ingredients one dish uses up (ids from data/ingredients.ts). */
+  uses: string[];
   station: StationId;
   steps: Step[];
 }
@@ -37,11 +39,12 @@ export const STATIONS: Station[] = [
 const slice = (taps: number): Step => ({ kind: 'tap', prompt: 'Tap to slice!', taps, sound: 'slice' });
 
 export const RECIPES: Recipe[] = [
-  { item: 'tuna', station: 'board', steps: [slice(4)] },
-  { item: 'salmon', station: 'board', steps: [slice(5)] },
-  { item: 'chicken', station: 'board', steps: [slice(4)] },
+  { item: 'tuna', uses: ['tuna'], station: 'board', steps: [slice(4)] },
+  { item: 'salmon', uses: ['salmon'], station: 'board', steps: [slice(5)] },
+  { item: 'chicken', uses: ['chicken'], station: 'board', steps: [slice(4)] },
   {
     item: 'milk',
+    uses: ['milk'],
     station: 'pot',
     steps: [
       { kind: 'tap', prompt: 'Tap to pour', taps: 1, sound: 'pour' },
@@ -51,6 +54,7 @@ export const RECIPES: Recipe[] = [
   },
   {
     item: 'tea',
+    uses: ['catnip'],
     station: 'kettle',
     steps: [
       { kind: 'tap', prompt: 'Tap to add catnip', taps: 1, sound: 'slice' },
@@ -60,6 +64,7 @@ export const RECIPES: Recipe[] = [
   },
   {
     item: 'taiyaki',
+    uses: ['batter', 'tuna'],
     station: 'iron',
     steps: [
       { kind: 'tap', prompt: 'Tap to press the batter', taps: 1, sound: 'press' },
