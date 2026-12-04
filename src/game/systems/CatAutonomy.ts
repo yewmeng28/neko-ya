@@ -62,6 +62,14 @@ export class CatAutonomy {
     return result;
   }
 
+  /** Move him (and his sprite) to a spot at once. */
+  relocate(x: number, y: number): void {
+    this.brain.relocate(x, y);
+    this.cat.setPosition(Math.round(x), Math.round(y));
+    this.cat.setDepth(Math.round(y));
+    this.playing = '';
+  }
+
   /** Is he standing at his post, working? */
   isWorking(): boolean {
     return this.last.state === 'work';

@@ -155,6 +155,18 @@ export class Autonomy {
     this.energy = cfg.startEnergy;
   }
 
+  /** Put him somewhere else at once (furniture was placed where he stood) and let him decide afresh. */
+  relocate(x: number, y: number): void {
+    this.x = x;
+    this.y = y;
+    this.state = 'sit';
+    this.target = null;
+    this.purpose = null;
+    this.spot = null;
+    this.eatingFrom = null;
+    this.until = -1;
+  }
+
   update(t: number, busy: boolean, ctx: AutonomyContext = NO_CONTEXT): AutoOutput {
     const dt = this.lastT === null ? 0 : Math.max(0, t - this.lastT);
     this.lastT = t;

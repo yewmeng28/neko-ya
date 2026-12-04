@@ -1159,6 +1159,8 @@ Acceptance criteria:
 
 ## Phase 5 — Decoration and customisation
 
+**Status: first slice implemented** (awaiting real-phone tuning). Furniture goes in eight fixed **slots** (two large table spots, four small floor spots, two window spots) rather than anywhere: simple on a phone, and the cats' routes are known to stay clear (a test fills every slot and checks). "Decorate" mode shows a marker on each slot; tapping one opens a panel to lift what is there, place something from the store, or buy (a new purchase goes straight into an empty slot). Seven pieces so far: tuna bar, raised dining shelf, soft cushion, igloo bed, window perch, scratching post (the residents' mood fades more slowly) and aquarium (visitors enjoy their stay a little more); some need a café level. Seat qualities (soft, quiet, enclosed, high, sunny, premium, table) come from the furniture and the slot, and visitor kinds like particular ones. Furniture in use cannot be lifted, and a resident standing where something is placed steps out of it. What is owned and where it stands is saved (save version 4). Not yet: residents choosing seats and napping on furniture, staff cosmetics, rotation and free placement, floor and wall styles, and a cat tree and cat-grass planter. Code: `systems/Room.ts`, `data/furniture.ts`, `ui/FurniturePanel.ts`.
+
 Implement:
 - Furniture shop (cat-height tables, cushions, igloo beds, perches, trees).
 - Purchase and ownership.

@@ -7,8 +7,10 @@ import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
-import { FOOD_BOWL, FOOD_SPOT, SLOTS, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
+import { FOOD_BOWL, FOOD_SPOT, OBSTACLES, SLOTS, WALK_BOUNDS, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
+import { clearSpotFor } from '../systems/geometry';
 import { room } from '../state/roomState';
+import { FurniturePanel } from '../ui/FurniturePanel';
 import { getBowls, type Bowls } from '../state/worldState';
 import { economy } from '../state/economyState';
 import { VisitorCat } from '../entities/VisitorCat';
@@ -24,7 +26,7 @@ import { menuItem } from '../data/menu';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
 import type { AutonomyContext } from '../systems/Autonomy';
 import { audio } from '../audio/audio';
-import { CATS } from '../data/cats';
+import { CATS, catDef } from '../data/cats';
 import { SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
 import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
@@ -78,6 +80,11 @@ export class CafeScene extends Phaser.Scene {
   /** What is drawn for the placed furniture, and which version of the room it shows. */
   private furnitureObjects: Phaser.GameObjects.Image[] = [];
   private renderedVersion = -1;
+  /** Decorate mode: every slot shows a marker to tap, to put furniture there or lift it. */
+  private decorating = false;
+  private markers: Phaser.GameObjects.GameObject[] = [];
+  private decorateLabel!: Phaser.GameObjects.Text;
+  private panel!: FurniturePanel;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -99,6 +106,8 @@ export class CafeScene extends Phaser.Scene {
     this.staffLabels = new Map();
     this.furnitureObjects = [];
     this.renderedVersion = -1;
+    this.decorating = false;
+    this.markers = [];
     resetStaff(); // nobody is at their post until the new sprites have walked there
     this.fromPlay = !!data?.fromPlay;
     this.fromKitchen = !!data?.fromKitchen;
@@ -122,6 +131,8 @@ export class CafeScene extends Phaser.Scene {
     this.drawVisitors();
     this.drawLighting();
     this.drawHud();
+    this.panel = new FurniturePanel(this, () => takenSeats());
+    this.drawDecorateButton();
     this.setupInput();
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
@@ -165,12 +176,17 @@ export class CafeScene extends Phaser.Scene {
       kitchen,
       Object.fromEntries(this.cats.map((c) => [c.id, catStateFor(c.id)])),
     ).directives;
-    if (room.version !== this.renderedVersion) this.renderRoom();
+    if (room.version !== this.renderedVersion) {
+      this.renderRoom();
+      this.moveCatsOffFurniture();
+      if (this.decorating) this.drawMarkers();
+    }
     this.refreshKitchenBadge();
     const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
     for (const cat of this.cats) {
       const st = catStateFor(cat.id);
-      Object.assign(st, tickNeeds(st, dt, needs)); // hungrier, a little less happy: only while the game is being played
+      // Hungrier and a little less happy, only while the game is being played (a scratching post slows the fading).
+      Object.assign(st, tickNeeds(st, dt, { ...needs, happinessDecayPerSec: needs.happinessDecayPerSec * room.residentHappinessFactor }));
 
       // What he can see: how hungry he is, and which bowls have something in them.
       const ctx: AutonomyContext = {
@@ -201,7 +217,7 @@ export class CafeScene extends Phaser.Scene {
 
   /**
    * Dev only, stripped from production builds: `/?hearts=3` gives every cat at least that many hearts, so staff can be tried
-   * without first petting a shy cat for minutes, and `/?fish=50` adds that many fish, so the shop can be tried.
+   * without first petting a shy cat for minutes, `/?fish=50` adds that many fish, and `/?level=3` jumps to that café level, so the shop and furniture can be tried.
    */
   private applyDevFlags(): void {
     if (!import.meta.env.DEV) return;
@@ -212,6 +228,10 @@ export class CafeScene extends Phaser.Scene {
         const st = catStateFor(def.id);
         st.friendship = Math.max(st.friendship, hearts * TUNING.friendship.pointsPerHeart);
       }
+    }
+    const level = Number(params.get('level'));
+    if (Number.isFinite(level) && level > 1 && !this.fromPlay && !this.fromKitchen) {
+      economy.addXp(Math.max(0, TUNING.economy.levelXp[Math.min(level, TUNING.economy.levelXp.length) - 1] - economy.state.xp));
     }
     const fish = Number(params.get('fish'));
     if (Number.isFinite(fish) && fish > 0 && !this.fromPlay && !this.fromKitchen) economy.earn(fish);
@@ -368,6 +388,52 @@ export class CafeScene extends Phaser.Scene {
     this.refreshHud();
   }
 
+  /** The "decorate" button, bottom-left; while decorating it says "done". */
+  private drawDecorateButton(): void {
+    const b = this.add.container(46, 616).setDepth(1100);
+    this.decorateLabel = this.add.text(0, 0, 'decorate', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3' }).setOrigin(0.5);
+    b.add([this.add.rectangle(0, 0, 76, 24, PAL.terracotta).setStrokeStyle(2, PAL.outline), this.decorateLabel]);
+    b.setSize(76, 24).setInteractive();
+    b.on('pointerup', () => {
+      if (this.transitioning || this.panel.isOpen) return;
+      this.setDecorating(!this.decorating);
+    });
+  }
+
+  private setDecorating(on: boolean): void {
+    this.decorating = on;
+    this.decorateLabel.setText(on ? 'done' : 'decorate');
+    if (on) this.drawMarkers();
+    else this.clearMarkers();
+  }
+
+  private clearMarkers(): void {
+    for (const m of this.markers) m.destroy();
+    this.markers = [];
+  }
+
+  /** A tappable outline on every slot: a plus where it is empty, the name of what stands there otherwise. */
+  private drawMarkers(): void {
+    this.clearMarkers();
+    for (const s of SLOTS) {
+      const size = s.size === 'large' ? { w: 124, h: 56, up: 24 } : s.size === 'small' ? { w: 50, h: 40, up: 18 } : { w: 56, h: 30, up: 10 };
+      const f = room.furnitureAt(s.id);
+      const cx = s.x;
+      const cy = s.y - size.up;
+      const box = this.add
+        .rectangle(cx, cy, size.w, size.h, f ? 0xffffff : PAL.lampGlow, f ? 0.08 : 0.25)
+        .setStrokeStyle(2, f ? PAL.cream : PAL.lampGlow)
+        .setDepth(1050)
+        .setInteractive({ useHandCursor: true });
+      box.on('pointerdown', () => this.panel.open(s.id));
+      const text = this.add
+        .text(cx, cy, f ? f.name : '+', { fontFamily: 'monospace', fontSize: f ? '9px' : '18px', color: '#f6ead3', stroke: '#3b2a20', strokeThickness: 3 })
+        .setOrigin(0.5)
+        .setDepth(1051);
+      this.markers.push(box, text);
+    }
+  }
+
   private refreshHud(): void {
     this.fishText.setText(`fish ${economy.fish} · lv ${economy.level}`);
     this.xpBar.width = 76 * economy.levelProgress;
@@ -434,7 +500,7 @@ export class CafeScene extends Phaser.Scene {
   private setupInput(): void {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.transitioning) return;
+      if (this.transitioning || this.decorating || this.panel.isOpen) return; // decorating: only the slot markers respond
       const cats = over.filter((o): o is CatSprite => o instanceof CatSprite);
       // A visiting cat is served; one of the residents opens the play screen.
       const visitor = cats.find((c) => c.getData('visitor'));
@@ -518,6 +584,14 @@ export class CafeScene extends Phaser.Scene {
 
     // The placed furniture (tables, cushions and so on) is drawn by renderRoom, and redrawn when it changes.
     this.renderRoom();
+  }
+
+  /** Furniture just placed where a resident stands would trap him: he steps out of it the short way. */
+  private moveCatsOffFurniture(): void {
+    for (const cat of this.cats) {
+      const spot = clearSpotFor({ x: cat.sprite.x, y: cat.sprite.y }, OBSTACLES, WALK_BOUNDS, catDef(cat.id).start);
+      if (spot.x !== cat.sprite.x || spot.y !== cat.sprite.y) cat.ai.relocate(spot.x, spot.y);
+    }
   }
 
   /** Draw every piece of placed furniture from its parts. Called when the room changes. */

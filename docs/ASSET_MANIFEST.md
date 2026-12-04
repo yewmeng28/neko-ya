@@ -11,7 +11,7 @@ All current visuals are **code-drawn placeholders** created for this project (no
 | `tile-floor`, `tile-wall`, `tile-wainscot`, `tile-baseboard` | code-drawn | project | none | CafeScene | placeholder |
 | `prop-window`, `prop-plant`, `prop-lamp`, `prop-rug` | code-drawn | project | none | CafeScene | placeholder |
 | `prop-counter`, `prop-coffee-machine` | code-drawn | project | none | CafeScene | placeholder |
-| `prop-table`, `prop-chair`, `prop-cushion` | code-drawn | project | none | CafeScene | placeholder |
+| `prop-table` (tuna bar), `prop-chair` (stool), `prop-cushion`, `prop-shelf`, `prop-igloo-back`, `prop-igloo-front`, `prop-perch`, `prop-post`, `prop-aquarium` (cat-height furniture) | code-drawn | project | none | CafeScene | placeholder |
 | `prop-bowl-*` (empty, food and water at half and full) | code-drawn | project | none | CafeScene | placeholder |
 | Kitchen screen (stations, order tickets, shelf, pantry & shop panel) | code-drawn rectangles and text | project | none | KitchenScene | placeholder |
 | `fx:feather`, `fx:treat`, `fx:heart` (play screen) | code-drawn | project | none | PlayScene | placeholder |
@@ -27,7 +27,7 @@ All current visuals are **code-drawn placeholders** created for this project (no
 | Eating crunches and pouring | Phase 2 (placeholder done) | Synthesised in code too (`AudioSystem.eat`, `pour`) |
 | Purr, meow, chirp (fallback) | Phase 1 (placeholder done) | Currently **synthesised in code** with Web Audio (`src/game/audio/AudioSystem.ts`; no files, no licence needed). Real CC0 recordings can replace them later; record licence here |
 | Café music loop, ambience | Phase 6 | CC0 sources only (Kenney, OpenGameArt); check licence before adding |
-| Visitor cat variants (coats, collars), cat-height furniture, food/drink icons | Phase 3 / 4 / 5 | The placeholder counter, tables and chairs in CafeScene get redrawn at cat height |
+| Visitor cat variants (coats, collars), food/drink icons, a cat tree and cat-grass planter, staff cosmetics | Phase 3 / 4 / 5 | The furniture and counter are code-drawn placeholders (the tables and stools are already at cat height) |
 
 ## Rules
 

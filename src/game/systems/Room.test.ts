@@ -5,7 +5,9 @@ import { FURNITURE, STARTING_OWNED, STARTING_PLACED, furniture } from '../data/f
 import { COATS, VISITOR_KINDS } from '../data/visitors';
 import { TUNING } from '../tuning';
 import { Economy } from './Economy';
-import { segmentIntersectsRect, pointInRect } from './geometry';
+import { Autonomy } from './Autonomy';
+import { NEUTRAL_TRAITS } from '../data/cats';
+import { clearSpotFor, escapeRect, segmentIntersectsRect, pointInRect } from './geometry';
 import { Room, defaultRoom, furnitureFor } from './Room';
 import { resetRoom, room as liveRoom, placeFurniture, pickUpFurniture, setRoom } from '../state/roomState';
 
@@ -264,5 +266,38 @@ describe('the shared room state keeps the cats\' obstacles current', () => {
     expect(OBSTACLES).toEqual(FIXED_OBSTACLES);
     resetRoom();
     expect(OBSTACLES.length).toBe(3);
+  });
+});
+
+describe('stepping out of new furniture', () => {
+  it('a point inside a rectangle leaves by the nearest side; one outside stays', () => {
+    const r = { x: 100, y: 100, w: 60, h: 40 };
+    expect(escapeRect(110, 120, r)).toEqual({ x: 98, y: 120 }); // nearest the left edge
+    expect(escapeRect(150, 120, r)).toEqual({ x: 162, y: 120 });
+    expect(escapeRect(130, 103, r)).toEqual({ x: 130, y: 98 });
+    expect(escapeRect(130, 138, r)).toEqual({ x: 130, y: 142 });
+    expect(escapeRect(10, 10, r)).toEqual({ x: 10, y: 10 });
+  });
+  it('a cat standing where furniture is placed ends up on clear floor, and a cat elsewhere is left alone', () => {
+    const r = new Room({ owned: { igloo: 1 }, placed: { S3: 'igloo' } });
+    const obstacles = [...r.footprints(), ...FIXED_OBSTACLES];
+    const home = { x: 180, y: 340 };
+    const onIt = clearSpotFor({ x: 60, y: 545 }, obstacles, WALK_BOUNDS, home);
+    expect(obstacles.some((o) => pointInRect(o, onIt.x, onIt.y))).toBe(false);
+    expect(pointInRect(WALK_BOUNDS, onIt.x, onIt.y)).toBe(true);
+    expect(clearSpotFor({ x: 200, y: 400 }, obstacles, WALK_BOUNDS, home)).toEqual({ x: 200, y: 400 });
+  });
+  it('falls back to home if there is nowhere sensible', () => {
+    const wall = [{ x: 0, y: 0, w: 1000, h: 1000 }];
+    expect(clearSpotFor({ x: 50, y: 350 }, wall, WALK_BOUNDS, { x: 180, y: 340 })).toEqual({ x: 180, y: 340 });
+  });
+  it('an autonomy brain can be relocated and carries on from the new spot', () => {
+    const a = new Autonomy(TUNING.autonomy, NEUTRAL_TRAITS, { bounds: WALK_BOUNDS, obstacles: OBSTACLES }, { x: 180, y: 340 }, () => 0.5, undefined, 0);
+    a.update(0, false);
+    a.relocate(60, 420);
+    const out = a.update(100, false);
+    expect(out.x).toBe(60);
+    expect(out.y).toBe(420);
+    expect(out.state).toBe('sit');
   });
 });
