@@ -115,6 +115,24 @@ export const CATS: CatDef[] = [
 
 const byId = new Map(CATS.map((c) => [c.id, c]));
 
+/** How many cats the café began with: Mochi, Yuki and Kuro. Cats after these were adopted. */
+export const FOUNDING_CATS = CATS.length;
+
+/** Add a cat the café has adopted. Ignores one that is already there. */
+export function registerCat(def: CatDef): void {
+  if (byId.has(def.id)) return;
+  CATS.push(def);
+  byId.set(def.id, def);
+}
+
+/** Remove every adopted cat, leaving the founding three (tests, and a future "reset game"). */
+export function resetAdoptedCats(): void {
+  for (const c of CATS.splice(FOUNDING_CATS)) byId.delete(c.id);
+}
+
+/** Was this cat adopted (rather than one the café began with)? */
+export const isAdopted = (id: string): boolean => CATS.findIndex((c) => c.id === id) >= FOUNDING_CATS;
+
 /** The definition for a cat. Throws for an unknown id: that is always a bug, not something to limp past. */
 export function catDef(id: string): CatDef {
   const def = byId.get(id);

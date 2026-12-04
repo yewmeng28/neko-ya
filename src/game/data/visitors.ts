@@ -1,5 +1,6 @@
 import type { FurPalette } from '../art/furPalette';
 import type { SeatTag } from './cafeLayout';
+import type { CatTraits } from './cats';
 
 /**
  * Visiting cats. A visitor is a *kind* (how they behave and what they like) wearing a *coat* (how they look).
@@ -24,6 +25,11 @@ export interface VisitorKind {
   weight: number;
   /** The café level at which they start to visit. */
   minLevel: number;
+  /**
+   * What a cat of this kind is like if the café adopts one: the behaviour traits that differ from the usual, a favourite toy and
+   * activity, and a line for the profile panel.
+   */
+  persona: { traits: Partial<CatTraits>; toy: string; activity: string; blurb: string };
 }
 
 export const VISITOR_KINDS: VisitorKind[] = [
@@ -38,6 +44,12 @@ export const VISITOR_KINDS: VisitorKind[] = [
     lines: { arrive: 'mew?', order: '...please?', served: 'mrr...', leave: 'thank you' },
     weight: 3,
     minLevel: 1,
+    persona: {
+      traits: { shyness: 0.6, sleepiness: 1.2, activity: 0.7, pace: 0.85, sitScale: 1.3, comfortGain: 0.7, seatLikes: ['enclosed', 'quiet'] },
+      toy: 'Cardboard box',
+      activity: 'Hiding somewhere cosy',
+      blurb: 'A cautious former stray. Slow to trust, then very loyal.',
+    },
   },
   {
     id: 'kitten',
@@ -50,6 +62,12 @@ export const VISITOR_KINDS: VisitorKind[] = [
     lines: { arrive: 'mew mew!', order: 'snack!', served: 'yum yum!', leave: 'bye bye!' },
     weight: 3,
     minLevel: 1,
+    persona: {
+      traits: { activity: 1.5, sleepiness: 0.6, mischief: 0.08, pace: 1.4, paceJitter: 0.25, sitScale: 0.6, seatLikes: ['high', 'soft'] },
+      toy: 'Feather wand',
+      activity: 'Chasing anything that moves',
+      blurb: 'Playful and bouncy. Cannot sit still for long.',
+    },
   },
   {
     id: 'elder',
@@ -62,6 +80,12 @@ export const VISITOR_KINDS: VisitorKind[] = [
     lines: { arrive: 'ah, there we are', order: 'something warm', served: 'lovely', leave: 'until next time' },
     weight: 2,
     minLevel: 2,
+    persona: {
+      traits: { activity: 0.4, sleepiness: 1.6, affection: 0.3, pace: 0.6, sitScale: 1.6, seatLikes: ['soft', 'quiet'] },
+      toy: 'Cosy blanket',
+      activity: 'Long naps in the warm',
+      blurb: 'Calm and content. Happiest somewhere soft.',
+    },
   },
   {
     id: 'fancy',
@@ -74,6 +98,12 @@ export const VISITOR_KINDS: VisitorKind[] = [
     lines: { arrive: 'hmm.', order: 'the best, please', served: 'acceptable.', leave: 'adieu' },
     weight: 1,
     minLevel: 3,
+    persona: {
+      traits: { activity: 0.7, shyness: 0.1, affection: 0.2, pace: 0.85, seatLikes: ['premium', 'table'] },
+      toy: 'Silk ribbon',
+      activity: 'Being admired',
+      blurb: 'Particular about everything, and quietly fond of you.',
+    },
   },
   {
     id: 'wanderer',
@@ -86,6 +116,12 @@ export const VISITOR_KINDS: VisitorKind[] = [
     lines: { arrive: 'what is this place?', order: 'surprise me', served: 'ooh', leave: 'see you around' },
     weight: 2,
     minLevel: 2,
+    persona: {
+      traits: { activity: 1.4, pace: 1.1, paceJitter: 0.2, wanderRange: 1e9, seatLikes: ['sunny', 'table'] },
+      toy: 'Shiny button',
+      activity: 'Exploring every corner',
+      blurb: 'Endlessly curious. Always poking around somewhere new.',
+    },
   },
 ];
 

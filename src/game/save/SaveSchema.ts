@@ -8,8 +8,9 @@
  *   v2  cats gain hunger and happiness; the save gains the café's bowls
  *   v3  the save gains the café's economy: fish, experience, pantry stock and bought upgrades
  *   v4  the save gains the café's furniture: what is owned and where it stands
+ *   v5  the save gains the visitors the café knows (regulars) and the cats it has adopted
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** What is remembered about one cat between visits. Short-term state (comfort) is deliberately not saved. */
 export interface SavedCat {
@@ -34,6 +35,8 @@ export interface SavedWorld {
   economy: EconomyState;
   /** The furniture the café owns and where it stands. */
   room: RoomState;
+  /** Regulars, and the cats adopted from among them. */
+  regulars: RegularsState;
 }
 
 export interface SaveData {
@@ -69,16 +72,19 @@ export const MIGRATIONS: Migrations = {
   2: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), economy: freshEconomy() } }),
   // v3 -> v4: the café has its two tables and two cushions, in place, as it always had.
   3: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), room: defaultRoom() } }),
+  // v4 -> v5: the café has not met anyone yet.
+  4: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), regulars: freshRegulars() } }),
 };
 
 import { freshEconomy, type EconomyState } from '../systems/Economy';
 import { defaultRoom, type RoomState } from '../systems/Room';
+import { freshRegulars, type RegularsState } from '../systems/Regulars';
 
 export const emptySave = (now = Date.now()): SaveData => ({
   version: SAVE_VERSION,
   savedAt: now,
   cats: {},
-  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom() },
+  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() },
 });
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -99,6 +105,35 @@ function parseEconomy(raw: unknown, errors: string[]): EconomyState | null {
     stock,
     upgrades: raw.upgrades.filter((u): u is string => typeof u === 'string'),
   };
+}
+
+const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
+/**
+ * Check the section about regulars and adopted cats. An entry that is damaged is dropped rather than refusing the whole save
+ * (losing one regular is better than losing everything); only a section that is the wrong shape altogether is an error.
+ */
+function parseRegulars(raw: unknown, errors: string[]): RegularsState | null {
+  if (!isObject(raw) || !Array.isArray(raw.regulars) || !Array.isArray(raw.adopted)) {
+    errors.push('The save has no valid "regulars" section (the visitors the café knows, and its adopted cats).');
+    return null;
+  }
+  const seen = new Set<string>();
+  const regulars: RegularsState['regulars'] = [];
+  for (const r of raw.regulars) {
+    if (!isObject(r) || !isStr(r.id) || !isStr(r.name) || !isStr(r.kindId) || !isStr(r.coatId) || !isStr(r.favourite) || !isNum(r.visits) || !isNum(r.trust)) continue;
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    regulars.push({ id: r.id, name: r.name, kindId: r.kindId, coatId: r.coatId, favourite: r.favourite, visits: Math.max(0, Math.floor(r.visits)), trust: Math.max(0, r.trust) });
+  }
+  const adopted: RegularsState['adopted'] = [];
+  for (const a of raw.adopted) {
+    if (!isObject(a) || !isStr(a.id) || !isStr(a.name) || !isStr(a.kindId) || !isStr(a.coatId) || !isStr(a.favourite)) continue;
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    adopted.push({ id: a.id, name: a.name, kindId: a.kindId, coatId: a.coatId, favourite: a.favourite });
+  }
+  return { regulars, adopted };
 }
 
 /** Check the furniture section. Which pieces and slots are real is sorted out when the room is loaded (see Room.load). */
@@ -179,7 +214,8 @@ export function parseSave(
 
   const economy = parseEconomy((data.world as Raw).economy, errors);
   const room = parseRoom((data.world as Raw).room, errors);
-  if (errors.length || !economy || !room) return { ok: false, errors };
+  const regulars = parseRegulars((data.world as Raw).regulars, errors);
+  if (errors.length || !economy || !room || !regulars) return { ok: false, errors };
 
   return {
     ok: true,
@@ -187,7 +223,7 @@ export function parseSave(
       version: currentVersion,
       savedAt: data.savedAt as number,
       cats,
-      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy, room },
+      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy, room, regulars },
     },
     migratedFrom,
   };

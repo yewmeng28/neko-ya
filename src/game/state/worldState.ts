@@ -3,6 +3,7 @@
  */
 import { resetEconomy } from './economyState';
 import { resetRoom } from './roomState';
+import { resetRegulars } from './regularsState';
 
 export interface Bowls {
   /** How full each bowl is, 0 (empty) to 1 (full). Cats eat and drink from them; the player refills them for free. */
@@ -28,4 +29,5 @@ export function resetWorldState(): void {
   setBowls(FULL_BOWLS);
   resetEconomy();
   resetRoom();
+  resetRegulars();
 }

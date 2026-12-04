@@ -7,6 +7,10 @@ import { getBowls, resetWorldState } from '../state/worldState';
 import { economy } from '../state/economyState';
 import { freshEconomy } from '../systems/Economy';
 import { defaultRoom } from '../systems/Room';
+import { freshRegulars } from '../systems/Regulars';
+import { regulars, resetRegulars } from '../state/regularsState';
+import { CATS, FOUNDING_CATS, catDef } from '../data/cats';
+import { visitorKind as visitorKindFor } from '../data/visitors';
 import { room, resetRoom } from '../state/roomState';
 import { MOCHI_START, OBSTACLES } from '../data/cafeLayout';
 
@@ -29,7 +33,7 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 42,
       cats: { mochi: { x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, hunger: 0.68, happiness: 0.3 } },
-      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy(), room: defaultRoom() },
+      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() },
     });
     expect(JSON.stringify(save)).not.toContain('comfort');
 
@@ -46,13 +50,55 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 1,
       cats: { mochi: { x: table.x + 5, y: table.y + 5, facing: 1 as const, energy: 0.3, friendship: 1, hunger: 0.5, happiness: 0.5 } },
-      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom() },
+      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() },
     };
     applySave(save, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y, energy: 0.3, friendship: 1 });
     resetCatStates();
     applySave({ ...save, cats: { mochi: { ...save.cats.mochi, x: -50, y: 9999 } } }, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y });
+  });
+});
+
+describe('regulars and adopted cats are saved', () => {
+  it('round-trips the visitors the café knows, and an adopted cat becomes a resident again', () => {
+    mochi();
+    const miso = regulars.remember(visitorKindFor('kitten'), 'grey', 0.9, () => 0.1);
+    miso.trust = 7;
+    const tofu = regulars.remember(visitorKindFor('elder'), 'cream', 0.9, () => 0.6);
+    tofu.trust = 10;
+    const adopted = regulars.adopt(tofu.id, 3, FOUNDING_CATS)!;
+    const save = snapshotSave(1);
+    expect(save.world.regulars.regulars.map((r) => r.name)).toEqual([miso.name]);
+    expect(save.world.regulars.adopted.map((a) => a.id)).toEqual([adopted.id]);
+
+    resetWorldState();
+    expect(CATS).toHaveLength(FOUNDING_CATS);
+    applySave(JSON.parse(JSON.stringify(save)), DEFAULTS);
+    expect(regulars.get(miso.id)?.trust).toBe(7);
+    expect(CATS).toHaveLength(FOUNDING_CATS + 1);
+    expect(catDef(adopted.id).name).toBe(tofu.name);
+    resetRegulars();
+    expect(CATS).toHaveLength(FOUNDING_CATS);
+  });
+  it('an adopted cat\'s own state (friendship, position) is restored with the others', async () => {
+    mochi();
+    const store = new MemoryStore();
+    const p = make(store);
+    await p.init(); // a fresh start; everything below is a change worth writing
+    const r = regulars.remember(visitorKindFor('kitten'), 'grey', 0.9, () => 0.1);
+    r.trust = 10;
+    const a = regulars.adopt(r.id, 3, FOUNDING_CATS)!;
+    getCatState(a.id, { x: 190, y: 450, energy: 0.6 }).friendship = 61;
+    await p.flush();
+
+    resetCatStates();
+    resetWorldState();
+    const p2 = make(store);
+    await p2.init();
+    expect(catDef(a.id).name).toBe(r.name);
+    expect(getCatState(a.id, { x: 0, y: 0, energy: 0 })).toMatchObject({ x: 190, y: 450, friendship: 61 });
+    resetRegulars();
   });
 });
 

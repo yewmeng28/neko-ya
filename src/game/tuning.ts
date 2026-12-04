@@ -258,6 +258,29 @@ export interface EconomyConfig {
 }
 
 /**
+ * Regulars and adoption (see Regulars). Nobody is ever pushed: a visitor who had a lovely time may be remembered, comes back
+ * now and then, grows fond of the café, and can then be invited to stay. No timers, and nothing is lost by waiting.
+ */
+export interface AdoptionConfig {
+  /** A visitor who leaves at least this content is remembered as a regular (up to `maxRegulars`). */
+  rememberMood: number;
+  maxRegulars: number;
+  /** Chance that an arrival is a returning regular (if there are any not already in), and that a regular orders their favourite. */
+  returnChance: number;
+  favouriteChance: number;
+  /** Trust gained by a visit: this plus mood (0..1), and extra when served their favourite dish. */
+  trustPerVisit: number;
+  favouriteBonus: number;
+  /** Trust for one heart, and the hearts a regular needs before they can be invited to stay. */
+  trustPerHeart: number;
+  adoptHearts: number;
+  /** Hearts of friendship an adopted cat begins with. */
+  startHearts: number;
+  /** How many resident cats the café has room for: this plus its level. */
+  residentBase: number;
+}
+
+/**
  * Feel constants in one place. Interaction feel can only be judged on a real phone,
  * so everything worth adjusting lives here rather than being buried in code.
  */
@@ -414,6 +437,18 @@ export const TUNING = {
     gapMs: [12000, 24000],
     maxVisitors: 6,
   } satisfies VisitorConfig,
+  adoption: {
+    rememberMood: 0.75,
+    maxRegulars: 6,
+    returnChance: 0.45,
+    favouriteChance: 0.6,
+    trustPerVisit: 0.5,
+    favouriteBonus: 1,
+    trustPerHeart: 1.5,
+    adoptHearts: 4,
+    startHearts: 2,
+    residentBase: 2,
+  } satisfies AdoptionConfig,
   economy: {
     xpServe: 8,
     xpMood: 6,

@@ -26,6 +26,8 @@ const roomLine = (d: SaveData): string =>
 /** The café has been run a little: it has experience, something bought, or furniture beyond what it began with. */
 const hasRunCafe = (d: SaveData) =>
   d.world.economy.xp > 0 ||
+  d.world.regulars.regulars.length > 0 ||
+  d.world.regulars.adopted.length > 0 ||
   d.world.economy.upgrades.length > 0 ||
   roomLine(d) !== roomLine({ ...d, world: { ...d.world, room: defaultRoom() } });
 
@@ -54,6 +56,7 @@ export function gameSaveAdapter(): SaveAdapter<SaveData> {
         `xp=${Math.floor(d.world.economy.xp)}`,
         `up=${[...d.world.economy.upgrades].sort().join(',')}`,
         `room=${roomLine(d)}`,
+        `adopted=${d.world.regulars.adopted.map((a) => a.id).sort().join(',')}`,
       ].join(';'),
     summary: (d) => {
       const list = befriended(d);
