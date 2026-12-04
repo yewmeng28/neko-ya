@@ -78,3 +78,9 @@ export function inboundRoute(seat: Seat): { x: number; y: number }[] {
   route.push(seat.approach);
   return route;
 }
+
+/**
+ * Where the barista stands to brew: on the floor just in front of the counter, facing the counter's machine.
+ * (Cats are drawn side-on, so "facing" is just left or right.)
+ */
+export const BARISTA_POST: BowlSpot = { x: 262, y: 306, facing: -1 };

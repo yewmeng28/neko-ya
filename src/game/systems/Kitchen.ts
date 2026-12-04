@@ -8,13 +8,20 @@ export interface Ticket {
   item: string;
   coatId: string;
   status: 'waiting' | 'cooking' | 'ready';
+  /** How long it has waited unstarted, in ms (staff only pick up an order that has waited a little). */
+  waitedMs: number;
 }
 
 /** What a station is doing right now. */
 export interface Job {
   ticketId: number;
   prep: Prep;
+  /** Set when a staff cat is making it: it then finishes by itself after `totalMs`, and the player cannot tap it. */
+  staff?: { catId: string; totalMs: number; remainingMs: number };
 }
+
+/** How far along a job is, 0..1, whoever is making it. */
+export const jobProgress = (job: Job): number => (job.staff ? 1 - job.staff.remainingMs / job.staff.totalMs : job.prep.progress);
 
 export type KitchenEvent = { type: 'ready'; station: StationId; ticketId: number; item: string };
 
@@ -30,7 +37,7 @@ export class Kitchen {
   addTicket(id: number, item: string, coatId: string): void {
     recipeFor(item); // fail loudly on an item nobody can make
     if (this.tickets.some((t) => t.id === id)) return;
-    this.tickets.push({ id, item, coatId, status: 'waiting' });
+    this.tickets.push({ id, item, coatId, status: 'waiting', waitedMs: 0 });
   }
 
   ticket(id: number): Ticket | undefined {
@@ -56,15 +63,18 @@ export class Kitchen {
 
   tap(station: StationId): { result: TapResult; events: KitchenEvent[] } {
     const job = this.jobs[station];
-    if (!job) return { result: { counted: false, stepDone: false, sound: null }, events: [] };
+    if (!job || job.staff) return { result: { counted: false, stepDone: false, sound: null }, events: [] };
     const result = job.prep.tap();
     return { result, events: this.finish(station) };
   }
 
   update(dtMs: number): KitchenEvent[] {
     const events: KitchenEvent[] = [];
+    for (const t of this.tickets) if (t.status === 'waiting') t.waitedMs += dtMs;
     for (const s of STATIONS) {
-      this.jobs[s.id]?.prep.update(dtMs);
+      const job = this.jobs[s.id];
+      if (job?.staff) job.staff.remainingMs -= dtMs;
+      else job?.prep.update(dtMs);
       events.push(...this.finish(s.id));
     }
     return events;
@@ -73,12 +83,31 @@ export class Kitchen {
   /** If a station's dish is complete, move it to the shelf. */
   private finish(station: StationId): KitchenEvent[] {
     const job = this.jobs[station];
-    if (!job || !job.prep.done) return [];
+    if (!job || (job.staff ? job.staff.remainingMs > 0 : !job.prep.done)) return [];
     this.jobs[station] = null;
     const t = this.ticket(job.ticketId);
     if (!t) return [];
     t.status = 'ready';
     return [{ type: 'ready', station, ticketId: t.id, item: t.item }];
+  }
+
+  /** Is this staff cat making a dish right now? */
+  staffBusy(catId: string): boolean {
+    return STATIONS.some((s) => this.jobs[s.id]?.staff?.catId === catId);
+  }
+
+  /**
+   * A staff cat takes up the oldest order she can make at a free station of hers, once it has waited `noticeMs`
+   * (so the player can always get there first). She makes it in `totalMs`. Returns the order, or null.
+   */
+  staffTake(catId: string, stations: StationId[], totalMs: number, noticeMs: number): Ticket | null {
+    if (this.staffBusy(catId)) return null;
+    const ticket = this.tickets.find((t) => t.status === 'waiting' && t.waitedMs >= noticeMs && stations.includes(recipeFor(t.item).station) && !this.jobs[recipeFor(t.item).station]);
+    if (!ticket) return null;
+    const recipe = recipeFor(ticket.item);
+    this.jobs[recipe.station] = { ticketId: ticket.id, prep: new Prep(recipe), staff: { catId, totalMs, remainingMs: totalMs } };
+    ticket.status = 'cooking';
+    return ticket;
   }
 
   /** Dishes on the serving shelf (made, not yet taken to their cat). */

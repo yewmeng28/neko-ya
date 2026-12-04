@@ -5,7 +5,7 @@ import { pointInRect, segmentIntersectsRect } from './geometry';
 import { activityFactor, foodDrive, NEUTRAL_HUNGER } from './Needs';
 import { TUNING, type NeedsConfig } from '../tuning';
 
-export type AutoState = 'sit' | 'walk' | 'sleep' | 'eat';
+export type AutoState = 'sit' | 'walk' | 'sleep' | 'eat' | 'work';
 
 export interface AutoOutput {
   state: AutoState;
@@ -41,6 +41,10 @@ export interface AutonomyContext {
   water: BowlSpot | null;
   /** Where the other cats are, and where they are heading: he picks somewhere else to go. */
   others?: { x: number; y: number }[];
+  /** A place he is posted to work at: he goes there (if he can walk straight to it) and stays until it is withdrawn. */
+  post?: BowlSpot | null;
+  /** He is due a rest: he naps rather than wandering. */
+  rest?: boolean;
 }
 
 /** Hungry-neutral and no bowls: a cat that behaves as he always has. */
@@ -183,7 +187,12 @@ export class Autonomy {
   }
 
   private step(t: number, dt: number, ctx: AutonomyContext): void {
+    if (ctx.post && (this.state === 'work' || this.reachable(ctx.post))) this.claimPost(ctx.post);
+    else if (this.state === 'work') this.sit(t); // the post is withdrawn: back to his own business
     switch (this.state) {
+      case 'work':
+        break;
+
       case 'sit':
         if (t >= this.until) this.decide(t, ctx);
         break;
@@ -228,7 +237,7 @@ export class Autonomy {
     const c = this.cfg;
     const e = this.energy;
     const walk = c.walkWeight * this.traits.activity * activityFactor(ctx.hunger) * (e > 0.25 ? 1 : 0.2);
-    const sleep = c.sleepWeight * this.traits.sleepiness * (1.4 - e) * (e < 0.2 ? 4 : 1) * (e < 0.85 ? 1 : 0.15);
+    const sleep = c.sleepWeight * this.traits.sleepiness * (1.4 - e) * (e < 0.2 ? 4 : 1) * (e < 0.85 ? 1 : 0.15) * (ctx.rest ? c.restSleepBoost : 1);
     const again = c.sitAgainWeight;
     // A hungry cat wants his food; any cat may fancy a drink. Only bowls he can actually reach count.
     const food = ctx.food && this.reachable(ctx.food) ? c.eatWeight * foodDrive(ctx.hunger, this.needs) : 0;
@@ -286,6 +295,28 @@ export class Autonomy {
     this.spot = spot;
   }
 
+  /** Head for the post, and once there stand at it, facing the way it says. Interrupts whatever he was doing. */
+  private claimPost(post: BowlSpot): void {
+    if (this.state === 'work') return;
+    this.eatingFrom = null;
+    if (Math.hypot(post.x - this.x, post.y - this.y) <= 0.5) {
+      this.x = post.x;
+      this.y = post.y;
+      this.state = 'work';
+      this.facing = post.facing;
+      this.target = null;
+      this.purpose = null;
+      return;
+    }
+    if (this.state !== 'walk' || this.target?.x !== post.x || this.target?.y !== post.y || this.purpose) {
+      this.state = 'walk';
+      this.target = { x: post.x, y: post.y };
+      this.purpose = null;
+      this.spot = null;
+      this.speed = this.walkSpeed();
+    }
+  }
+
   private startEating(t: number, from: 'food' | 'water', spot: BowlSpot): void {
     this.state = 'eat';
     this.eatingFrom = from;
@@ -314,7 +345,7 @@ export class Autonomy {
   private updateEnergy(dt: number): void {
     const c = this.cfg;
     const perSec =
-      this.state === 'sleep' ? c.gainSleepPerSec : this.state === 'walk' ? -c.drainWalkPerSec : -c.drainSitPerSec;
+      this.state === 'sleep' ? c.gainSleepPerSec : this.state === 'walk' ? -c.drainWalkPerSec : this.state === 'work' ? -c.drainWorkPerSec : -c.drainSitPerSec;
     this.energy = Math.min(1, Math.max(0, this.energy + (perSec * dt) / 1000));
   }
 

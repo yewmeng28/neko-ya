@@ -190,6 +190,10 @@ export interface AutonomyConfig {
   drinkMs: number;
   eatWeight: number;
   drinkWeight: number;
+  /** Energy drained per second while working a post (a little more than sitting, a lot less than walking). */
+  drainWorkPerSec: number;
+  /** How much more likely a resting cat is to nap (see AutonomyContext.rest). */
+  restSleepBoost: number;
 }
 
 /**
@@ -215,6 +219,24 @@ export interface VisitorConfig {
   firstMs: number;
   gapMs: [number, number];
   maxVisitors: number;
+}
+
+/**
+ * Resident cats working as staff (see Staff). Working is never a chore for the player: a tired or hungry cat simply
+ * stops taking orders and rests or eats, and takes up again once she is better. Times in ms.
+ */
+export interface StaffConfig {
+  /** She stops taking new orders below this energy, and takes them up again once rested to `restedAt`. */
+  tiredBelow: number;
+  restedAt: number;
+  /** ...and the same for hunger (0 = full): she stops above `hungryAbove`, and returns once fed below `fedAt`. */
+  hungryAbove: number;
+  fedAt: number;
+  /** An order must have waited this long before staff pick it up, so the player can always make it by hand first. */
+  noticeMs: number;
+  /** How long one dish takes a trial worker and a skilled one. */
+  trialDishMs: number;
+  skilledDishMs: number;
 }
 
 /**
@@ -345,7 +367,18 @@ export const TUNING = {
     drinkMs: 3000,
     eatWeight: 4,
     drinkWeight: 0.3,
+    drainWorkPerSec: 0.005,
+    restSleepBoost: 6,
   } satisfies AutonomyConfig,
+  staff: {
+    tiredBelow: 0.2,
+    restedAt: 0.5,
+    hungryAbove: 0.85,
+    fedAt: 0.6,
+    noticeMs: 3000,
+    trialDishMs: 16000,
+    skilledDishMs: 8000,
+  } satisfies StaffConfig,
   visitors: {
     walkSpeed: 34,
     settleMs: 1500,
