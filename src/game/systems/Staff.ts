@@ -83,7 +83,11 @@ export class StaffSystem {
   /** Cats who are standing at their post right now (reported by the scene). */
   private readonly present = new Set<string>();
 
-  constructor(private readonly cfg: StaffConfig = TUNING.staff) {}
+  constructor(
+    private readonly cfg: StaffConfig = TUNING.staff,
+    /** How much a cat's training speeds her work (1 = none, below 1 = quicker). */
+    private readonly speedFactor: (catId: string) => number = () => 1,
+  ) {}
 
   setAtPost(catId: string, at: boolean): void {
     if (at) this.present.add(catId);
@@ -107,7 +111,7 @@ export class StaffSystem {
       this.lastDuty.set(role.catId, d);
       const busy = kitchen.staffBusy(role.catId);
       if (d.onDuty && !busy && this.present.has(role.catId)) {
-        const ticket = kitchen.staffTake(role.catId, role.stations, dishMs(d.level, this.cfg), this.cfg.noticeMs);
+        const ticket = kitchen.staffTake(role.catId, role.stations, dishMs(d.level, this.cfg) * this.speedFactor(role.catId), this.cfg.noticeMs);
         if (ticket) started.push({ catId: role.catId, ticket });
       }
       directives[role.catId] = { atPost: d.onDuty || kitchen.staffBusy(role.catId), rest: d.reason === 'tired' };

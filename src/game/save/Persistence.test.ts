@@ -4,6 +4,8 @@ import { SAVE_VERSION } from './SaveSchema';
 import { MemoryStore, type KeyValueStore } from './stores';
 import { getCatState, resetCatStates } from '../state/catState';
 import { getBowls, resetWorldState } from '../state/worldState';
+import { economy } from '../state/economyState';
+import { freshEconomy } from '../systems/Economy';
 import { MOCHI_START, OBSTACLES } from '../data/cafeLayout';
 
 const DEFAULTS = () => ({ x: MOCHI_START.x, y: MOCHI_START.y });
@@ -25,7 +27,7 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 42,
       cats: { mochi: { x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, hunger: 0.68, happiness: 0.3 } },
-      world: { bowls: { food: 0.46, water: 1 } },
+      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy() },
     });
     expect(JSON.stringify(save)).not.toContain('comfort');
 
@@ -42,13 +44,45 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 1,
       cats: { mochi: { x: table.x + 5, y: table.y + 5, facing: 1 as const, energy: 0.3, friendship: 1, hunger: 0.5, happiness: 0.5 } },
-      world: { bowls: { food: 1, water: 1 } },
+      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy() },
     };
     applySave(save, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y, energy: 0.3, friendship: 1 });
     resetCatStates();
     applySave({ ...save, cats: { mochi: { ...save.cats.mochi, x: -50, y: 9999 } } }, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y });
+  });
+});
+
+describe('the economy is saved', () => {
+  it('round-trips fish, experience, the pantry and upgrades', () => {
+    mochi();
+    economy.earn(12);
+    economy.addXp(75);
+    economy.state.stock.tuna = 1;
+    economy.state.upgrades.push('shelves-1');
+    const save = snapshotSave(1);
+    expect(save.world.economy).toMatchObject({ fish: 12, xp: 75, upgrades: ['shelves-1'] });
+    expect(save.world.economy.stock.tuna).toBe(1);
+
+    resetWorldState();
+    expect(economy.fish).toBe(0);
+    applySave(JSON.parse(JSON.stringify(save)), DEFAULTS);
+    expect(economy.fish).toBe(12);
+    expect(economy.state.xp).toBe(75);
+    expect(economy.stockOf('tuna')).toBe(1);
+    expect(economy.has('shelves-1')).toBe(true);
+  });
+  it('changing the purse makes the save worth writing again', async () => {
+    mochi();
+    const store = new MemoryStore();
+    const p = make(store);
+    await p.init();
+    await p.flush();
+    const before = JSON.stringify(store.data.get('save'));
+    economy.earn(1);
+    await p.flush();
+    expect(JSON.stringify(store.data.get('save'))).not.toBe(before);
   });
 });
 

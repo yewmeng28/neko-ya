@@ -6,8 +6,9 @@
  *
  *   v1  cats: position, facing, energy, friendship
  *   v2  cats gain hunger and happiness; the save gains the café's bowls
+ *   v3  the save gains the café's economy: fish, experience, pantry stock and bought upgrades
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** What is remembered about one cat between visits. Short-term state (comfort) is deliberately not saved. */
 export interface SavedCat {
@@ -28,6 +29,8 @@ export interface SavedCat {
 export interface SavedWorld {
   /** 0..1 each: how full the food and water bowls are. */
   bowls: { food: number; water: number };
+  /** Fish, experience, what is on the pantry shelves and what has been bought. */
+  economy: EconomyState;
 }
 
 export interface SaveData {
@@ -59,18 +62,38 @@ export const MIGRATIONS: Migrations = {
     }
     return { ...data, cats, world: data.world ?? { bowls: { food: 1, water: 1 } } };
   },
+  // v2 -> v3: the café starts with no fish or experience and a stocked pantry.
+  2: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), economy: freshEconomy() } }),
 };
+
+import { freshEconomy, type EconomyState } from '../systems/Economy';
 
 export const emptySave = (now = Date.now()): SaveData => ({
   version: SAVE_VERSION,
   savedAt: now,
   cats: {},
-  world: { bowls: { food: 1, water: 1 } },
+  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy() },
 });
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** Check the economy section; numbers are clamped to be sensible, structural problems are errors. */
+function parseEconomy(raw: unknown, errors: string[]): EconomyState | null {
+  if (!isObject(raw) || !isNum(raw.fish) || !isNum(raw.xp) || !isObject(raw.stock) || !Array.isArray(raw.upgrades)) {
+    errors.push('The save has no valid "economy" section (fish, experience, pantry and upgrades).');
+    return null;
+  }
+  const stock: Record<string, number> = {};
+  for (const [id, n] of Object.entries(raw.stock)) if (isNum(n)) stock[id] = Math.max(0, Math.floor(n));
+  return {
+    fish: Math.max(0, Math.floor(raw.fish)),
+    xp: Math.max(0, raw.xp),
+    stock,
+    upgrades: raw.upgrades.filter((u): u is string => typeof u === 'string'),
+  };
+}
 
 const CAT_NUMBERS = ['x', 'y', 'energy', 'friendship', 'hunger', 'happiness'] as const;
 
@@ -135,13 +158,16 @@ export function parseSave(
   }
   if (errors.length) return { ok: false, errors };
 
+  const economy = parseEconomy((data.world as Raw).economy, errors);
+  if (errors.length || !economy) return { ok: false, errors };
+
   return {
     ok: true,
     data: {
       version: currentVersion,
       savedAt: data.savedAt as number,
       cats,
-      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) } },
+      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy },
     },
     migratedFrom,
   };

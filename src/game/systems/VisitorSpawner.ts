@@ -1,5 +1,6 @@
 import type { Seat } from '../data/cafeLayout';
 import { COATS, VISITOR_KINDS, type VisitorKind } from '../data/visitors';
+import { visitorLimit } from './Economy';
 import type { VisitorConfig } from '../tuning';
 import { pickWeighted } from './Autonomy';
 
@@ -35,7 +36,8 @@ export function chooseOrder(kind: VisitorKind, rng: Rng): string {
 
 /**
  * Decides when the next visiting cat turns up, and who. Pure: it counts time, and hands back an Arrival when one is
- * due. It never spawns when the café is full, so visitors always have a seat, and never two at the same moment.
+ * due. It never spawns when the café is full, so visitors always have a seat, and never two at the same moment. How many
+ * may be in at once, and which kinds turn up, grow with the café's level.
  */
 export class VisitorSpawner {
   private timeMs: number;
@@ -48,14 +50,15 @@ export class VisitorSpawner {
     this.timeMs = cfg.firstMs;
   }
 
-  update(dtMs: number, active: number, taken: ReadonlySet<string>): Arrival | null {
+  update(dtMs: number, active: number, taken: ReadonlySet<string>, level = 99): Arrival | null {
     this.timeMs -= dtMs;
     if (this.timeMs > 0) return null;
-    if (active >= this.cfg.maxVisitors) {
+    if (active >= Math.min(this.cfg.maxVisitors, visitorLimit(level))) {
       this.timeMs = 1000; // the café is busy: look again shortly
       return null;
     }
-    const kind = VISITOR_KINDS[pickWeighted(VISITOR_KINDS.map((k) => k.weight), this.rng())];
+    const kinds = VISITOR_KINDS.filter((k) => k.minLevel <= level);
+    const kind = kinds[pickWeighted(kinds.map((k) => k.weight), this.rng())];
     const seat = chooseSeat(this.seats, taken, kind, this.rng);
     if (!seat) {
       this.timeMs = 1000;

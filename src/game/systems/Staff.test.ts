@@ -211,3 +211,16 @@ describe('Autonomy posts', () => {
     expect(naps(true)).toBeGreaterThan(naps(false));
   });
 });
+
+describe('training', () => {
+  it('a trained barista takes proportionally less time over a dish', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'milk', 'grey');
+    k.update(cfg.noticeMs);
+    const sys = new StaffSystem(cfg, () => 0.5);
+    sys.setAtPost('yuki', true);
+    const r = sys.update(k, { yuki: { friendship: HEARTS(2), energy: 1, hunger: 0.1 } });
+    expect(r.started.length).toBe(1);
+    expect(k.jobs.pot?.staff?.totalMs).toBe(cfg.trialDishMs * 0.5);
+  });
+});

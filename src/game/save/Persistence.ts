@@ -1,5 +1,6 @@
 import { OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { allCatStates, setCatState } from '../state/catState';
+import { economy, setEconomy } from '../state/economyState';
 import { getBowls, setBowls } from '../state/worldState';
 import { pointInRect } from '../systems/geometry';
 import { emptySave, parseSave, SAVE_VERSION, type SaveData } from './SaveSchema';
@@ -29,7 +30,7 @@ export function snapshotSave(now = Date.now()): SaveData {
     };
   }
   const bowls = getBowls();
-  save.world = { bowls: { food: round2(bowls.food), water: round2(bowls.water) } };
+  save.world = { bowls: { food: round2(bowls.food), water: round2(bowls.water) }, economy: economy.snapshot() };
   return save;
 }
 
@@ -40,6 +41,7 @@ export function applySave(save: SaveData, defaultsFor: (catId: string) => { x: n
     setCatState(id, { ...spot, facing: c.facing, energy: c.energy, friendship: c.friendship, hunger: c.hunger, happiness: c.happiness, comfort: 0 });
   }
   setBowls(save.world.bowls);
+  setEconomy(save.world.economy);
 }
 
 /** What counts as "changed": everything but the timestamp. */

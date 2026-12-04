@@ -195,3 +195,45 @@ describe('a visit through the kitchen', () => {
     expect(k.tickets).toEqual([]);
   });
 });
+
+describe('cooking from the pantry', () => {
+  it('starting a dish uses its ingredients, and a dish with none left waits for a restock', async () => {
+    const { Economy } = await import('./Economy');
+    const e = new Economy();
+    e.state.stock.tuna = 1;
+    const k = new Kitchen(e);
+    k.addTicket(1, 'tuna', 'grey');
+    k.addTicket(2, 'tuna', 'grey');
+    expect(k.start(1).ok).toBe(true);
+    expect(e.stockOf('tuna')).toBe(0);
+    for (let i = 0; i < 5; i++) k.tap('board'); // finishes the first
+    expect(k.start(2)).toEqual({ ok: false, reason: 'out-of-stock', missing: 'tuna' });
+    expect(k.ticket(2)!.status).toBe('waiting'); // nothing lost, it just waits
+    expect(k.missingFor('tuna')).toBe('tuna');
+    e.earn(5);
+    e.buy('tuna');
+    expect(k.start(2).ok).toBe(true);
+  });
+  it('a refused start uses nothing', async () => {
+    const { Economy } = await import('./Economy');
+    const e = new Economy();
+    e.state.stock.tuna = 0; // taiyaki needs batter and tuna
+    const batter = e.stockOf('batter');
+    const k = new Kitchen(e);
+    k.addTicket(1, 'taiyaki', 'grey');
+    expect(k.start(1)).toMatchObject({ ok: false, reason: 'out-of-stock', missing: 'tuna' });
+    expect(e.stockOf('batter')).toBe(batter);
+  });
+  it('staff use ingredients too, and skip an order the pantry cannot cover', async () => {
+    const { Economy } = await import('./Economy');
+    const e = new Economy();
+    e.state.stock.milk = 0;
+    const k = new Kitchen(e);
+    k.addTicket(1, 'milk', 'grey');
+    k.addTicket(2, 'tea', 'grey');
+    k.update(5000);
+    const t = k.staffTake('yuki', ['pot', 'kettle'], 8000, 3000);
+    expect(t?.item).toBe('tea'); // the milk order has to wait
+    expect(e.stockOf('catnip')).toBe(3);
+  });
+});

@@ -6,6 +6,7 @@
 import { heartsOf } from '../game/systems/Friendship';
 import { catDef } from '../game/data/cats';
 import { TUNING } from '../game/tuning';
+import { levelOf } from '../game/systems/Economy';
 import { applySave, snapshotSave } from '../game/save/Persistence';
 import { defaultPosition } from '../game/save';
 import { parseSave, type ParseResult, type SaveData } from '../game/save/SaveSchema';
@@ -16,6 +17,9 @@ export const APP_ID = 'neko-ya' as const;
 
 /** Cats with any friendship at all: the progress a player would be sad to lose. */
 const befriended = (d: SaveData) => Object.entries(d.cats).filter(([, c]) => c.friendship > 0);
+
+/** The café has been run a little: it has experience, or something bought. */
+const hasRunCafe = (d: SaveData) => d.world.economy.xp > 0 || d.world.economy.upgrades.length > 0;
 
 const heartsLine = (id: string, friendship: number): string => {
   let name = id;
@@ -32,17 +36,20 @@ export function gameSaveAdapter(): SaveAdapter<SaveData> {
     read: () => snapshotSave(),
     write: (d) => applySave(d, defaultPosition),
     // A fresh install has made no friends yet, so the cloud copy can simply win.
-    isEmpty: (d) => befriended(d).length === 0,
+    isEmpty: (d) => befriended(d).length === 0 && !hasRunCafe(d),
     // Only real progress counts as "changed". Position, hunger and the rest drift every second and mean
     // nothing on another phone; syncing on them would rewrite the cloud save constantly.
+    // Fish and stock change with every dish and are not progress by themselves; experience and upgrades are.
     fingerprint: (d) =>
-      befriended(d)
-        .map(([id, c]) => `${id}=${c.friendship.toFixed(1)}`)
-        .sort()
-        .join(';'),
+      [
+        ...befriended(d).map(([id, c]) => `${id}=${c.friendship.toFixed(1)}`).sort(),
+        `xp=${Math.floor(d.world.economy.xp)}`,
+        `up=${[...d.world.economy.upgrades].sort().join(',')}`,
+      ].join(';'),
     summary: (d) => {
       const list = befriended(d);
-      return list.length ? list.map(([id, c]) => heartsLine(id, c.friendship)).join(' · ') : 'no friendships yet';
+      const cats = list.length ? list.map(([id, c]) => heartsLine(id, c.friendship)).join(' · ') : 'no friendships yet';
+      return hasRunCafe(d) ? `café level ${levelOf(d.world.economy.xp)} · ${cats}` : cats;
     },
     // The same checks and migrations as loading from the device; null for anything this version cannot read.
     parse: (raw) => {

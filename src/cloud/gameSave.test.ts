@@ -3,6 +3,7 @@ import { APP_ID, exportSaveText, gameSaveAdapter, importSaveText } from './gameS
 import { catStateFor, getCatState, resetCatStates } from '../game/state/catState';
 import { getBowls, resetWorldState } from '../game/state/worldState';
 import { SAVE_VERSION } from '../game/save/SaveSchema';
+import { economy } from '../game/state/economyState';
 
 beforeEach(() => {
   resetCatStates();
@@ -71,6 +72,23 @@ describe('Neko-ya as a cloud-saved app', () => {
       catStateFor('kuro').friendship = 1;
       expect(adapter.fingerprint(adapter.read())).toBe(a);
     });
+  });
+
+  it('the café\'s own progress counts too: experience and upgrades make a save worth keeping, fish alone does not change the fingerprint', () => {
+    expect(adapter.isEmpty(adapter.read())).toBe(true);
+    economy.earn(5);
+    expect(adapter.isEmpty(adapter.read())).toBe(true); // fish alone are not progress
+    const before = adapter.fingerprint(adapter.read());
+    economy.earn(5);
+    economy.state.stock.tuna = 0;
+    expect(adapter.fingerprint(adapter.read())).toBe(before);
+    economy.addXp(20);
+    expect(adapter.isEmpty(adapter.read())).toBe(false);
+    expect(adapter.fingerprint(adapter.read())).not.toBe(before);
+    const mid = adapter.fingerprint(adapter.read());
+    economy.state.upgrades.push('shelves-1');
+    expect(adapter.fingerprint(adapter.read())).not.toBe(mid);
+    expect(adapter.summary(adapter.read())).toContain('café level 1');
   });
 
   it('describes each side of a conflict in hearts, in plain words', () => {

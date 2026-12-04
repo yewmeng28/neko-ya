@@ -25,13 +25,23 @@ export const jobProgress = (job: Job): number => (job.staff ? 1 - job.staff.rema
 
 export type KitchenEvent = { type: 'ready'; station: StationId; ticketId: number; item: string };
 
+/** What the kitchen cooks from: it asks what a dish is missing, and uses ingredients up. (The Economy is one.) */
+export interface Pantry {
+  missingFor(item: string): string | null;
+  consume(item: string): boolean;
+}
+
 /**
  * The kitchen: orders come in as tickets, each is made at its station (one dish at a time per station), and the
  * finished dish waits on the serving shelf until it is taken to the cat who ordered it. No timers and no failures:
- * orders wait for as long as it takes. Pure; the kitchen screen draws it and the café serves from it.
+ * orders wait for as long as it takes. A dish uses up its ingredients when it is started (and cannot be started without
+ * them: it simply waits for a restock). Pure; the kitchen screen draws it and the café serves from it.
  */
 export class Kitchen {
   tickets: Ticket[] = [];
+
+  /** `pantry` is optional: without one, ingredients are unlimited. */
+  constructor(private readonly pantry?: Pantry) {}
   jobs: Record<StationId, Job | null> = { board: null, pot: null, kettle: null, iron: null };
 
   addTicket(id: number, item: string, coatId: string): void {
@@ -40,17 +50,25 @@ export class Kitchen {
     this.tickets.push({ id, item, coatId, status: 'waiting', waitedMs: 0 });
   }
 
+  /** The ingredient an order is held up for, if the pantry lacks it. */
+  missingFor(item: string): string | null {
+    return this.pantry?.missingFor(item) ?? null;
+  }
+
   ticket(id: number): Ticket | undefined {
     return this.tickets.find((t) => t.id === id);
   }
 
   /** Begin making a ticket's dish. Fails (without changing anything) if it is already under way or its station is busy. */
-  start(ticketId: number): { ok: true; station: StationId } | { ok: false; reason: 'unknown' | 'started' | 'busy' } {
+  start(ticketId: number): { ok: true; station: StationId } | { ok: false; reason: 'unknown' | 'started' | 'busy' } | { ok: false; reason: 'out-of-stock'; missing: string } {
     const t = this.ticket(ticketId);
     if (!t) return { ok: false, reason: 'unknown' };
     if (t.status !== 'waiting') return { ok: false, reason: 'started' };
     const recipe = recipeFor(t.item);
     if (this.jobs[recipe.station]) return { ok: false, reason: 'busy' };
+    const missing = this.pantry?.missingFor(t.item);
+    if (missing) return { ok: false, reason: 'out-of-stock', missing };
+    this.pantry?.consume(t.item);
     this.jobs[recipe.station] = { ticketId, prep: new Prep(recipe) };
     t.status = 'cooking';
     return { ok: true, station: recipe.station };
@@ -102,9 +120,10 @@ export class Kitchen {
    */
   staffTake(catId: string, stations: StationId[], totalMs: number, noticeMs: number): Ticket | null {
     if (this.staffBusy(catId)) return null;
-    const ticket = this.tickets.find((t) => t.status === 'waiting' && t.waitedMs >= noticeMs && stations.includes(recipeFor(t.item).station) && !this.jobs[recipeFor(t.item).station]);
+    const ticket = this.tickets.find((t) => t.status === 'waiting' && t.waitedMs >= noticeMs && stations.includes(recipeFor(t.item).station) && !this.jobs[recipeFor(t.item).station] && !this.pantry?.missingFor(t.item));
     if (!ticket) return null;
     const recipe = recipeFor(ticket.item);
+    this.pantry?.consume(ticket.item);
     this.jobs[recipe.station] = { ticketId: ticket.id, prep: new Prep(recipe), staff: { catId, totalMs, remainingMs: totalMs } };
     ticket.status = 'cooking';
     return ticket;

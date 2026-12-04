@@ -8,7 +8,8 @@ import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
 import { FOOD_BOWL, FOOD_SPOT, SEATS, TABLES, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
-import { addFish, getBowls, getFish, type Bowls } from '../state/worldState';
+import { getBowls, type Bowls } from '../state/worldState';
+import { economy } from '../state/economyState';
 import { VisitorCat } from '../entities/VisitorCat';
 import { Visitor } from '../systems/Visitor';
 import { getSpawner, nextVisitorId, takenSeats, visitors } from '../state/visitorState';
@@ -237,7 +238,7 @@ export class CafeScene extends Phaser.Scene {
 
   /** A visitor leaves a gift of fish on their seat. */
   private giveGift(vc: VisitorCat, fish: number): void {
-    addFish(fish);
+    economy.earn(fish);
     this.refreshHud();
     const label = this.add
       .text(vc.sprite.x, vc.sprite.y - 40, `+${fish} fish`, { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 3 })
@@ -332,7 +333,7 @@ export class CafeScene extends Phaser.Scene {
   }
 
   private refreshHud(): void {
-    this.fishText.setText(`fish ${getFish()}`);
+    this.fishText.setText(`fish ${economy.fish}`);
   }
 
   /** Every cat starts where his definition says (or where he was when we last left), then wanders, naps and blinks on his own. */

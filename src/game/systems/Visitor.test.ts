@@ -5,6 +5,7 @@ import { COATS, VISITOR_KINDS, visitorKind } from '../data/visitors';
 import { MENU } from '../data/menu';
 import { TUNING } from '../tuning';
 import { giftSize, satisfaction, seatFit, Visitor, waitMood } from './Visitor';
+import { visitorLimit } from './Economy';
 import { chooseOrder, chooseSeat, VisitorSpawner } from './VisitorSpawner';
 
 const cfg = TUNING.visitors;
@@ -182,6 +183,39 @@ describe('VisitorSpawner', () => {
     expect(first).not.toBeNull();
     expect(sp.update(cfg.gapMs[0] - 1, 1, new Set([first!.seat.id]))).toBeNull();
     expect(sp.update(cfg.gapMs[1], 1, new Set([first!.seat.id]))).not.toBeNull();
+  });
+  it('who turns up grows with the café level', () => {
+    const kindsAt = (level: number) => {
+      const sp = new VisitorSpawner(cfg, SEATS, Math.random);
+      const kinds = new Set<string>();
+      for (let t = 0; t < 3_000_000; t += 100) {
+        const a = sp.update(100, 0, new Set(), level); // everyone leaves at once, so only the level limits who comes
+        if (a) kinds.add(a.kind.id);
+      }
+      return kinds;
+    };
+    const l1 = kindsAt(1);
+    expect(l1.size).toBeGreaterThan(0);
+    expect([...l1].every((id) => visitorKind(id).minLevel <= 1)).toBe(true);
+    expect(kindsAt(5).size).toBe(VISITOR_KINDS.length);
+  });
+  it('how many may be in at once grows with the café level', () => {
+    const fill = (level: number) => {
+      const sp = new VisitorSpawner(cfg, SEATS, Math.random);
+      const taken = new Set<string>();
+      let active = 0;
+      for (let t = 0; t < 1_000_000; t += 100) {
+        const a = sp.update(100, active, taken, level);
+        if (a) {
+          taken.add(a.seat.id);
+          active++;
+        }
+      }
+      return active;
+    };
+    expect(fill(1)).toBe(visitorLimit(1));
+    expect(fill(3)).toBe(visitorLimit(3));
+    expect(fill(3)).toBeGreaterThan(fill(1));
   });
   it('never exceeds the visitor limit and never double-books a seat', () => {
     const sp = new VisitorSpawner(cfg, SEATS, Math.random);

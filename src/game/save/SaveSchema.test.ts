@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { emptySave, parseSave, SAVE_VERSION, type SaveData } from './SaveSchema';
+import { freshEconomy } from '../systems/Economy';
 
 const valid = (): SaveData => ({
   version: SAVE_VERSION,
   savedAt: 1_700_000_000_000,
   cats: { mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 2, hunger: 0.4, happiness: 0.6 } },
-  world: { bowls: { food: 0.8, water: 0.5 } },
+  world: { bowls: { food: 0.8, water: 0.5 }, economy: { fish: 7, xp: 20, stock: { tuna: 3, milk: 0 }, upgrades: ['shelves-1'] } },
 });
 
 describe('parseSave', () => {
@@ -92,7 +93,7 @@ describe('the real v1 -> v2 migration', () => {
     expect(r.data.savedAt).toBe(1_650_000_000_000);
     expect(r.data.cats.mochi).toEqual({ x: 180, y: 340, facing: -1, energy: 0.5, friendship: 12.5, hunger: 0.3, happiness: 0.7 });
     expect(r.data.cats.yuki.friendship).toBe(0);
-    expect(r.data.world).toEqual({ bowls: { food: 1, water: 1 } }); // a freshly filled café
+    expect(r.data.world).toEqual({ bowls: { food: 1, water: 1 }, economy: freshEconomy() }); // a freshly filled café, and a new purse
   });
 
   it('does not overwrite values an old save already had', () => {
@@ -111,6 +112,56 @@ describe('the real v1 -> v2 migration', () => {
     const r = parseSave({ version: 1, savedAt: 5, cats: { mochi: { x: 'far', y: 1, energy: 1, friendship: 0 } } });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join(' ')).toMatch(/mochi.*x/);
+  });
+});
+
+describe('the real v2 -> v3 migration', () => {
+  const v2 = () => ({
+    version: 2,
+    savedAt: 1_680_000_000_000,
+    cats: { mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 12.5, hunger: 0.4, happiness: 0.6 } },
+    world: { bowls: { food: 0.3, water: 0.9 } },
+  });
+
+  it('keeps the cats and bowls, and gives the café an empty purse and a stocked pantry', () => {
+    const r = parseSave(v2());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.migratedFrom).toBe(2);
+    expect(r.data.version).toBe(SAVE_VERSION);
+    expect(r.data.cats.mochi.friendship).toBe(12.5);
+    expect(r.data.world.bowls).toEqual({ food: 0.3, water: 0.9 });
+    expect(r.data.world.economy).toEqual(freshEconomy());
+    expect(r.data.world.economy.fish).toBe(0);
+    expect(Object.values(r.data.world.economy.stock).every((n) => n > 0)).toBe(true);
+  });
+
+  it('walks a version 1 save all the way to the current one', () => {
+    const r = parseSave({ version: 1, savedAt: 1, cats: {} });
+    expect(r.ok && r.data.version).toBe(SAVE_VERSION);
+    expect(r.ok && r.data.world.economy).toEqual(freshEconomy());
+  });
+});
+
+describe('the economy section', () => {
+  it('tidies silly numbers: no negative fish or stock, whole fish, unknown junk dropped', () => {
+    const s = valid();
+    (s.world.economy as unknown as Record<string, unknown>) = { fish: -5.7, xp: -1, stock: { tuna: -2, milk: 3.9, odd: 'x' }, upgrades: ['shelves-1', 7, null] };
+    const r = parseSave(s);
+    expect(r.ok && r.data.world.economy).toEqual({ fish: 0, xp: 0, stock: { tuna: 0, milk: 3 }, upgrades: ['shelves-1'] });
+  });
+  it.each([
+    ['missing', undefined],
+    ['not an object', 'rich'],
+    ['no fish', { xp: 0, stock: {}, upgrades: [] }],
+    ['stock is a list', { fish: 0, xp: 0, stock: [], upgrades: [] }],
+    ['upgrades is not a list', { fish: 0, xp: 0, stock: {}, upgrades: 'all' }],
+  ])('rejects an economy that is %s, in plain words', (_, economy) => {
+    const s = valid() as unknown as { world: Record<string, unknown> };
+    s.world.economy = economy;
+    const r = parseSave(s);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(' ')).toMatch(/economy/);
   });
 });
 
@@ -147,7 +198,7 @@ describe('migrations', () => {
       version: 1,
       savedAt: 1,
       cats: { mochi: { x: 1, y: 2, facing: 1, energy: 0.5, hearts: 4, hunger: 0.3, happiness: 0.7 } },
-      world: { bowls: { food: 1, water: 1 } },
+      world: { bowls: { food: 1, water: 1 }, economy: { fish: 7, xp: 20, stock: { tuna: 3, milk: 0 }, upgrades: ['shelves-1'] } },
     };
     const r = parseSave(v1, migrations, 2);
     expect(r.ok && r.data.cats.mochi.friendship).toBe(4);
