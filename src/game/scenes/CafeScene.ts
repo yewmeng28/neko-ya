@@ -11,11 +11,17 @@ import { FOOD_BOWL, FOOD_SPOT, OBSTACLES, SLOTS, WALK_BOUNDS, WATER_BOWL, WATER_
 import { clearSpotFor } from '../systems/geometry';
 import { room } from '../state/roomState';
 import { FurniturePanel } from '../ui/FurniturePanel';
+import { CatProfilePanel } from '../ui/CatProfilePanel';
+import { regulars } from '../state/regularsState';
+import { ADOPTED_START, defFromAdopted } from '../systems/Regulars';
+import { visitorKind } from '../data/visitors';
+import { buildCatAtlas } from '../art/atlas';
+import { CAT_ANIMS } from '../art/cats/template';
 import { getBowls, type Bowls } from '../state/worldState';
 import { economy } from '../state/economyState';
 import { VisitorCat } from '../entities/VisitorCat';
 import { Visitor } from '../systems/Visitor';
-import { getSpawner, nextVisitorId, residentSeats, takenSeats, visitors } from '../state/visitorState';
+import { getSpawner, nextVisitorId, presentRegulars, residentSeats, takenSeats, visitors } from '../state/visitorState';
 import { kitchen } from '../state/kitchenState';
 import { resetStaff, staff } from '../state/staffState';
 import { jobProgress } from '../systems/Kitchen';
@@ -26,7 +32,7 @@ import { menuItem } from '../data/menu';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
 import type { AutonomyContext } from '../systems/Autonomy';
 import { audio } from '../audio/audio';
-import { CATS, catDef } from '../data/cats';
+import { CATS, catDef, registerCat } from '../data/cats';
 import { SLOW_BLINK_TRUST, trustOf } from '../systems/Friendship';
 import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
@@ -85,6 +91,7 @@ export class CafeScene extends Phaser.Scene {
   private markers: Phaser.GameObjects.GameObject[] = [];
   private decorateLabel!: Phaser.GameObjects.Text;
   private panel!: FurniturePanel;
+  private profile!: CatProfilePanel;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -133,7 +140,9 @@ export class CafeScene extends Phaser.Scene {
     this.drawLighting();
     this.drawHud();
     this.panel = new FurniturePanel(this, () => takenSeats());
+    this.profile = new CatProfilePanel(this, { onAdopt: (id) => this.adopt(id) });
     this.drawDecorateButton();
+    this.drawRosterButton();
     this.setupInput();
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
@@ -224,7 +233,7 @@ export class CafeScene extends Phaser.Scene {
 
   /**
    * Dev only, stripped from production builds: `/?hearts=3` gives every cat at least that many hearts, so staff can be tried
-   * without first petting a shy cat for minutes, `/?fish=50` adds that many fish, and `/?level=3` jumps to that café level, so the shop and furniture can be tried.
+   * without first petting a shy cat for minutes, `/?fish=50` adds that many fish, and `/?level=3` jumps to that café level, so the shop and furniture can be tried, and `/?regular=4` makes a regular the café already knows, fond enough to invite to stay.
    */
   private applyDevFlags(): void {
     if (!import.meta.env.DEV) return;
@@ -240,6 +249,11 @@ export class CafeScene extends Phaser.Scene {
     if (Number.isFinite(level) && level > 1 && !this.fromPlay && !this.fromKitchen) {
       economy.addXp(Math.max(0, TUNING.economy.levelXp[Math.min(level, TUNING.economy.levelXp.length) - 1] - economy.state.xp));
     }
+    // /?regular=3 : a regular the café already knows, with that many hearts of trust (4 is enough to invite them to stay).
+    const hearts2 = Number(params.get('regular'));
+    if (Number.isFinite(hearts2) && hearts2 > 0 && !this.fromPlay && !this.fromKitchen && regulars.state.regulars.length === 0) {
+      regulars.remember(visitorKind('kitten'), 'calico', 1).trust = hearts2 * TUNING.adoption.trustPerHeart;
+    }
     const fish = Number(params.get('fish'));
     if (Number.isFinite(fish) && fish > 0 && !this.fromPlay && !this.fromKitchen) economy.earn(fish);
   }
@@ -254,10 +268,14 @@ export class CafeScene extends Phaser.Scene {
    * keep clear of them. `dt` is 0 while the camera is moving, so visits pause with the rest of the café.
    */
   private updateVisitors(dt: number): { x: number; y: number }[] {
-    const arrival = getSpawner().update(dt, visitors.length, takenSeats(), economy.level);
+    const arrival = getSpawner().update(dt, visitors.length, takenSeats(), economy.level, presentRegulars());
     if (arrival) {
       const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat.approach));
       visitor.id = nextVisitorId();
+      if (arrival.regular) {
+        visitor.regularId = arrival.regular.id; // a friend returning, known by name
+        visitor.name = arrival.regular.name;
+      }
       visitor.moodBonus = room.visitorMoodBonus; // decoration makes a visit nicer
       visitors.push({ visitor, coatId: arrival.coatId });
       this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
@@ -269,6 +287,7 @@ export class CafeScene extends Phaser.Scene {
         kitchen.addTicket(vc.visitor.id, vc.visitor.order, vc.coatId); // the order goes to the kitchen
       }
       if (out.event === 'served') this.earnXp(vc);
+      if (out.event === 'gift') this.rememberVisit(vc);
       if (out.event === 'gift' && out.gift > 0) this.giveGift(vc, out.gift);
       if (out.state === 'gone') {
         vc.destroy();
@@ -334,6 +353,11 @@ export class CafeScene extends Phaser.Scene {
   /** Serve a waiting visitor their dish, if it is ready on the serving shelf; otherwise remind the player it is in the kitchen. */
   private serveVisitor(vc: VisitorCat): void {
     const v = vc.visitor;
+    // A regular who is not being served is a friend: tap for their card (and, once they are fond enough, to invite them to stay).
+    if (v.regularId && !(v.isWaiting && kitchen.hasDishFor(v.id))) {
+      this.profile.openRegular(v.regularId);
+      return;
+    }
     if (!v.isWaiting) {
       vc.say(v.kind.lines.arrive);
       return;
@@ -402,7 +426,7 @@ export class CafeScene extends Phaser.Scene {
     b.add([this.add.rectangle(0, 0, 76, 24, PAL.terracotta).setStrokeStyle(2, PAL.outline), this.decorateLabel]);
     b.setSize(76, 24).setInteractive();
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen) return;
       this.setDecorating(!this.decorating);
     });
   }
@@ -448,15 +472,85 @@ export class CafeScene extends Phaser.Scene {
 
   /** Every cat starts where his definition says (or where he was when we last left), then wanders, naps and blinks on his own. */
   private drawCats(): void {
-    for (const def of CATS) {
-      const st = catStateFor(def.id);
-      const sprite = new CatSprite(this, st.x, st.y, def.id).setDepth(st.y).setScale(2);
-      sprite.setFacing(st.facing);
-      // Stagger the starts, so the cats do not all set off at the same moment.
-      const startDelayMs = this.cats.length * 2200 + Math.random() * 2500;
-      this.cats.push({ id: def.id, sprite, ai: new CatAutonomy(sprite, st.energy, startDelayMs) });
-      startBlinking(this, sprite, { slow: () => def.traits.slowBlink && trustOf(catStateFor(def.id).friendship, TUNING.friendship) > SLOW_BLINK_TRUST });
+    for (const def of CATS) this.addResident(def);
+  }
+
+  /** Put a resident into the café: his sprite (building his frames if he is new), his brain and his blinking. */
+  private addResident(def: (typeof CATS)[number]): void {
+    buildCatAtlas(this, def.id, def.fur, CAT_ANIMS); // already built for the founders; an adopted cat's is built when he arrives
+    const st = catStateFor(def.id);
+    const sprite = new CatSprite(this, st.x, st.y, def.id).setDepth(st.y).setScale(2);
+    sprite.setFacing(st.facing);
+    // Stagger the starts, so the cats do not all set off at the same moment.
+    const startDelayMs = this.cats.length * 2200 + Math.random() * 2500;
+    this.cats.push({ id: def.id, sprite, ai: new CatAutonomy(sprite, st.energy, startDelayMs) });
+    startBlinking(this, sprite, { slow: () => def.traits.slowBlink && trustOf(catStateFor(def.id).friendship, TUNING.friendship) > SLOW_BLINK_TRUST });
+  }
+
+  /**
+   * A visitor has finished their visit. A stranger who had a lovely time is remembered by name; a regular grows fonder
+   * (a good deal fonder if they got their favourite dish).
+   */
+  private rememberVisit(vc: VisitorCat): void {
+    const v = vc.visitor;
+    const mood = v.mood;
+    if (v.regularId) {
+      const r = regulars.get(v.regularId);
+      if (!r) return;
+      const before = regulars.hearts(r);
+      regulars.record(r.id, mood, v.served === r.favourite);
+      if (regulars.hearts(r) > before) this.toast(`${r.name} is fonder of the café!`);
+      if (regulars.canAdopt(r.id, economy.level, CATS.length).ok && before < regulars.hearts(r)) this.toast(`${r.name} would love to stay! (open "cats")`);
+    } else if (regulars.rememberable(mood)) {
+      const r = regulars.remember(v.kind, vc.coatId, mood);
+      this.toast(`${r.name} says they will be back!`);
     }
+  }
+
+  /**
+   * Invite a regular to stay: they become a resident, appearing at the door (their visit, if they are here, ends). Returns a
+   * message for the panel.
+   */
+  private adopt(regularId: string): string {
+    const adopted = regulars.adopt(regularId, economy.level, CATS.length);
+    if (!adopted) return 'They cannot stay just yet.';
+    // If they are in the café as a visitor, that visit is over: they have moved in.
+    const vc = this.visitorCats.find((c) => c.visitor.regularId === regularId);
+    if (vc) {
+      kitchen.cancel(vc.visitor.id);
+      vc.destroy();
+      this.visitorCats.splice(this.visitorCats.indexOf(vc), 1);
+      visitors.splice(visitors.findIndex((x) => x.visitor === vc.visitor), 1);
+    }
+    const def = defFromAdopted(adopted);
+    registerCat(def);
+    const st = catStateFor(def.id);
+    st.friendship = Math.max(st.friendship, TUNING.adoption.startHearts * TUNING.friendship.pointsPerHeart);
+    Object.assign(st, { x: ADOPTED_START.x, y: ADOPTED_START.y });
+    this.addResident(def);
+    this.toast(`${def.name} has moved in!`, 1500);
+    audio.meow();
+    return `${def.name} has moved in!`;
+  }
+
+  /** A short message that floats up near the top and fades. */
+  private toast(text: string, delay = 600): void {
+    const t = this.add
+      .text(LOGICAL_WIDTH / 2, 150, text, { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 4, align: 'center' })
+      .setOrigin(0.5)
+      .setDepth(1200);
+    this.tweens.add({ targets: t, y: 126, alpha: 0, delay: 1800 + delay, duration: 900, onComplete: () => t.destroy() });
+  }
+
+  /** The "cats" button, bottom-right: everyone in the café, and the regulars. */
+  private drawRosterButton(): void {
+    const b = this.add.container(LOGICAL_WIDTH - 46, 616).setDepth(1100);
+    b.add([this.add.rectangle(0, 0, 76, 24, PAL.sageDark).setStrokeStyle(2, PAL.outline), this.add.text(0, 0, 'cats', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3' }).setOrigin(0.5)]);
+    b.setSize(76, 24).setInteractive();
+    b.on('pointerup', () => {
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.decorating) return;
+      this.profile.openRoster();
+    });
   }
 
   /** Remember where a cat is and how tired, so the café carries on from the same moment when we come back. */
@@ -507,7 +601,7 @@ export class CafeScene extends Phaser.Scene {
   private setupInput(): void {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.transitioning || this.decorating || this.panel.isOpen) return; // decorating: only the slot markers respond
+      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen) return; // decorating: only the slot markers respond
       const cats = over.filter((o): o is CatSprite => o instanceof CatSprite);
       // A visiting cat is served; one of the residents opens the play screen.
       const visitor = cats.find((c) => c.getData('visitor'));

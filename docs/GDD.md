@@ -1087,7 +1087,11 @@ Acceptance criteria:
 
 ## Phase 2 — Cat behaviour and collection
 
-**Status: mostly implemented**: Yuki and Kuro, personalities, needs, feeding, playing with the feather wand, friendship hearts and saving (including optional cloud saves). Remaining: the cat profile panel and the initial adoption system.
+**Status: implemented** (awaiting real-phone tuning): Yuki and Kuro, personalities, needs, feeding, playing with the feather wand, friendship hearts and saving (including optional cloud saves), the cat profile panel and the initial adoption system.
+
+**Cat profile panel:** a card for any resident (portrait, name, role, hearts, happiness, fullness, energy, favourite treat, toy and activity, personality), reached from the play screen's *profile* button or the *cats* roster in the café. The roster lists the residents and the regulars. What it shows is worked out in `systems/Profile.ts`.
+
+**Adoption:** a stranger who leaves at least 0.75 content is remembered as a *regular* with a name and a favourite dish (up to six are kept). Regulars return from time to time (45% of arrivals while some are known), usually ordering their favourite. Each visit adds trust (more for a happy visit, much more for the favourite dish); at 4 hearts a regular can be invited to stay, if the café has room (residents are capped at 2 plus the café level). They become a resident with the personality of their kind, their coat, and their favourite dish as their treat, starting at 2 hearts. Regulars and adopted cats are saved (save version 5). Not yet: a regular's own story lines, more than one favourite, adopted cats taking staff roles, and an album. Code: `systems/Regulars.ts`, `systems/Profile.ts`, `ui/CatProfilePanel.ts`.
 
 Implement:
 - Yuki and Kuro.

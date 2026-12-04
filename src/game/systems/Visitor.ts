@@ -73,6 +73,9 @@ export class Visitor {
   state: VisitorState = 'entering';
   /** Who this is, to match the visitor with their order in the kitchen. Set by whoever creates the visit. */
   id = 0;
+  /** Set when this is a regular the café knows by name (see systems/Regulars.ts). */
+  regularId: string | null = null;
+  name: string | null = null;
   x: number;
   y: number;
   /** What they ordered. */

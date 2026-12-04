@@ -1,4 +1,5 @@
 import { room } from './roomState';
+import { regulars } from './regularsState';
 import { TUNING } from '../tuning';
 import type { Visitor } from '../systems/Visitor';
 import { VisitorSpawner } from '../systems/VisitorSpawner';
@@ -20,7 +21,7 @@ let nextId = 1;
 /** A number for each new visitor, so the kitchen can tell whose order is whose. */
 export const nextVisitorId = (): number => nextId++;
 
-let spawner = new VisitorSpawner(TUNING.visitors, () => room.seats());
+let spawner = new VisitorSpawner(TUNING.visitors, () => room.seats(), Math.random, regulars);
 
 export const getSpawner = (): VisitorSpawner => spawner;
 
@@ -32,9 +33,14 @@ export function takenSeats(): Set<string> {
   return new Set([...visitors.map((v) => v.visitor.seat.id), ...residentSeats.values()]);
 }
 
+/** The regulars who are in the café right now, so the same one is not asked to arrive twice. */
+export function presentRegulars(): Set<string> {
+  return new Set(visitors.flatMap((v) => (v.visitor.regularId ? [v.visitor.regularId] : [])));
+}
+
 /** An empty café with the first visitor yet to arrive (tests, and a future "reset game"). */
 export function resetVisitors(): void {
   visitors.length = 0;
   residentSeats.clear();
-  spawner = new VisitorSpawner(TUNING.visitors, () => room.seats());
+  spawner = new VisitorSpawner(TUNING.visitors, () => room.seats(), Math.random, regulars);
 }

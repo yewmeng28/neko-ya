@@ -6,6 +6,7 @@ import { MENU } from '../data/menu';
 import { TUNING } from '../tuning';
 import { giftSize, satisfaction, seatFit, Visitor, waitMood } from './Visitor';
 import { visitorLimit } from './Economy';
+import { Regulars } from './Regulars';
 import { chooseOrder, chooseSeat, VisitorSpawner } from './VisitorSpawner';
 
 const cfg = TUNING.visitors;
@@ -215,6 +216,34 @@ describe('VisitorSpawner', () => {
     expect(fill(1)).toBe(visitorLimit(1));
     expect(fill(3)).toBe(visitorLimit(3));
     expect(fill(3)).toBeGreaterThan(fill(1));
+  });
+  it('a regular who is known sometimes returns: same kind, same coat, usually their favourite, never twice at once', () => {
+    const book = new Regulars();
+    const r = book.remember(visitorKind('elder'), 'brown', 0.9, () => 0.2);
+    let returned = 0;
+    let favourite = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const sp = new VisitorSpawner(cfg, SEATS, Math.random, book);
+      const a = sp.update(cfg.firstMs, 0, new Set(), 5, new Set());
+      if (a?.regular) {
+        returned++;
+        expect(a.regular.id).toBe(r.id);
+        expect(a.kind.id).toBe('elder');
+        expect(a.coatId).toBe('brown');
+        if (a.order === r.favourite) favourite++;
+        // already in the café: never asked to arrive again
+        const again = new VisitorSpawner(cfg, SEATS, () => 0, book).update(cfg.firstMs, 1, new Set(), 5, new Set([r.id]));
+        expect(again?.regular).toBeUndefined();
+      }
+    }
+    expect(returned).toBeGreaterThan(40);
+    expect(returned).toBeLessThan(160); // sometimes a stranger instead
+    expect(favourite).toBeGreaterThan(returned / 2);
+  });
+  it('without regulars, arrivals are strangers as always', () => {
+    const sp = new VisitorSpawner(cfg, SEATS, Math.random, new Regulars());
+    for (let i = 0; i < 50; i++) expect(new VisitorSpawner(cfg, SEATS, Math.random, new Regulars()).update(cfg.firstMs, 0, new Set(), 5)?.regular).toBeUndefined();
+    expect(sp).toBeDefined();
   });
   it('never exceeds the visitor limit and never double-books a seat', () => {
     const sp = new VisitorSpawner(cfg, SEATS, Math.random);

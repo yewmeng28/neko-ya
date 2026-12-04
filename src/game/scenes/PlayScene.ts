@@ -12,6 +12,7 @@ import { startBlinking } from '../systems/blink';
 import { audio } from '../audio/audio';
 import { catStateFor } from '../state/catState';
 import { catDef } from '../data/cats';
+import { CatProfilePanel } from '../ui/CatProfilePanel';
 import { TUNING } from '../tuning';
 import { DebugOverlay, debugEnabled, hooksEnabled, type NekoHooks } from '../debug/DebugOverlay';
 
@@ -99,6 +100,7 @@ export class PlayScene extends Phaser.Scene {
   private heartIcons: Phaser.GameObjects.Image[] = [];
   private debug: DebugOverlay | null = null;
   private leaving = false;
+  private profile!: CatProfilePanel;
 
   constructor() {
     super('Play');
@@ -141,6 +143,8 @@ export class PlayScene extends Phaser.Scene {
 
     this.setupInput();
     this.drawHud();
+    this.profile = new CatProfilePanel(this);
+    this.drawProfileButton();
     ensureFeatherTexture(this);
     this.feather = this.add.image(0, 0, FEATHER_KEY).setOrigin(0.5, 0.2).setScale(4).setDepth(920).setVisible(false);
 
@@ -208,7 +212,7 @@ export class PlayScene extends Phaser.Scene {
   /** Touch the cat to start petting; drag over him to pet. The back button leaves. */
   private setupInput(): void {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.leaving) return;
+      if (this.leaving || this.profile.isOpen) return;
       if (this.wandMode) {
         // In wand mode a touch on the play area grabs the feather (a touch on a button is just that button).
         if (over.some((o) => o.getData('ui'))) return;
@@ -236,6 +240,22 @@ export class PlayScene extends Phaser.Scene {
     // 'pointerup' also fires when the finger is released outside the canvas; 'gameout' covers leaving it mid-drag.
     this.input.on('pointerup', () => this.endTouch());
     this.input.on('gameout', () => this.endTouch());
+  }
+
+  /** A small "profile" button at the top-right: his card, with hearts, mood, favourites and role. */
+  private drawProfileButton(): void {
+    const b = this.add.container(LOGICAL_WIDTH - 44, 28).setDepth(900);
+    b.add([
+      this.add.rectangle(0, 0, 72, 28, PAL.sageDark).setStrokeStyle(2, PAL.outline),
+      this.add.text(0, 0, 'profile', { fontFamily: 'monospace', fontSize: '12px', color: css(PAL.cream) }).setOrigin(0.5),
+    ]);
+    b.setData('ui', true);
+    b.setSize(72, 28).setInteractive();
+    b.on('pointerup', () => {
+      if (this.leaving) return;
+      this.petting.cancel();
+      this.profile.openResident(this.catId);
+    });
   }
 
   private drawHud(): void {

@@ -1,5 +1,6 @@
 import type { Seat } from '../data/cafeLayout';
-import { COATS, VISITOR_KINDS, type VisitorKind } from '../data/visitors';
+import { COATS, VISITOR_KINDS, visitorKind, type VisitorKind } from '../data/visitors';
+import type { Regular, Regulars } from './Regulars';
 import { visitorLimit } from './Economy';
 import type { VisitorConfig } from '../tuning';
 import { pickWeighted } from './Autonomy';
@@ -12,6 +13,8 @@ export interface Arrival {
   coatId: string;
   seat: Seat;
   order: string;
+  /** Set when a regular the café knows is returning. */
+  regular?: Regular;
 }
 
 /**
@@ -47,25 +50,32 @@ export class VisitorSpawner {
     /** The seats there are right now (they change as furniture is placed), or a fixed list. */
     private readonly seats: Seat[] | (() => Seat[]),
     private readonly rng: Rng = Math.random,
+    /** The visitors the café knows: some arrivals are one of them returning. */
+    private readonly book?: Regulars,
   ) {
     this.timeMs = cfg.firstMs;
   }
 
-  update(dtMs: number, active: number, taken: ReadonlySet<string>, level = 99): Arrival | null {
+  update(dtMs: number, active: number, taken: ReadonlySet<string>, level = 99, present: ReadonlySet<string> = new Set()): Arrival | null {
     this.timeMs -= dtMs;
     if (this.timeMs > 0) return null;
     if (active >= Math.min(this.cfg.maxVisitors, visitorLimit(level))) {
       this.timeMs = 1000; // the café is busy: look again shortly
       return null;
     }
+    const seats = typeof this.seats === 'function' ? this.seats() : this.seats;
+    const regular = this.book?.pickReturning(this.rng, present, level) ?? null;
     const kinds = VISITOR_KINDS.filter((k) => k.minLevel <= level);
-    const kind = kinds[pickWeighted(kinds.map((k) => k.weight), this.rng())];
-    const seat = chooseSeat(typeof this.seats === 'function' ? this.seats() : this.seats, taken, kind, this.rng);
+    const kind = regular ? visitorKind(regular.kindId) : kinds[pickWeighted(kinds.map((k) => k.weight), this.rng())];
+    const seat = chooseSeat(seats, taken, kind, this.rng);
     if (!seat) {
       this.timeMs = 1000;
       return null;
     }
     this.timeMs = this.cfg.gapMs[0] + (this.cfg.gapMs[1] - this.cfg.gapMs[0]) * this.rng();
+    if (regular && this.book) {
+      return { kind, coatId: regular.coatId, seat, order: this.book.orderFor(regular, () => chooseOrder(kind, this.rng), this.rng), regular };
+    }
     const coat = COATS[Math.min(COATS.length - 1, Math.floor(this.rng() * COATS.length))];
     return { kind, coatId: coat.id, seat, order: chooseOrder(kind, this.rng) };
   }

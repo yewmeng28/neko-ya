@@ -72,8 +72,10 @@ export class VisitorCat {
     this.bubble?.destroy();
     this.bubble = null;
     if (!item) return;
+    // A regular is called by name above what they would like.
+    const caption = this.visitor.name ? `${this.visitor.name}\n${menuItem(item).name}` : menuItem(item).name;
     const text = this.scene.add
-      .text(0, 0, menuItem(item).name, { fontFamily: 'monospace', fontSize: '10px', color: css(PAL.outline) })
+      .text(0, 0, caption, { fontFamily: 'monospace', fontSize: '10px', color: css(PAL.outline), align: 'center' })
       .setOrigin(0.5);
     const w = text.width + 14;
     const h = text.height + 8;
