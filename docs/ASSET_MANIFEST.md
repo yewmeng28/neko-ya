@@ -13,7 +13,7 @@ All current visuals are **code-drawn placeholders** created for this project (no
 | `prop-counter`, `prop-coffee-machine` | code-drawn | project | none | CafeScene | placeholder |
 | `prop-table`, `prop-chair`, `prop-cushion` | code-drawn | project | none | CafeScene | placeholder |
 | `prop-bowl-*` (empty, food and water at half and full) | code-drawn | project | none | CafeScene | placeholder |
-| Kitchen screen (stations, order tickets, shelf) | code-drawn rectangles and text | project | none | KitchenScene | placeholder |
+| Kitchen screen (stations, order tickets, shelf, pantry & shop panel) | code-drawn rectangles and text | project | none | KitchenScene | placeholder |
 | `fx:feather`, `fx:treat`, `fx:heart` (play screen) | code-drawn | project | none | PlayScene | placeholder |
 | Cat animation frames (`src/game/art/cats/template/*.txt`: idle, blink, sleep, walk, relaxed, roll, belly, eat), shared by Mochi, Yuki and Kuro, each painted in its own colours (`data/cats.ts`), and `cat:shadow` | hand-drawn pixel text frames | project | none | CatSprite, CafeScene, PlayScene, PosesScene | placeholder |
 | `public/audio/purr.wav`, `meow-1.wav`, `meow-2.wav` (prepared from `assets-src/audio/*` by `npm run audio:prepare`) | Wikimedia Commons: purr by Adam Cuerden / X! (public domain), meow-1 by Heismark (public domain), meow-2 by Dcrosby (**CC BY-SA 3.0**) | public domain / CC BY-SA 3.0 | **meow-2: credit Dcrosby; the processed file stays CC BY-SA 3.0** (see README credits) | AudioSystem | in place |

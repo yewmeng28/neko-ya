@@ -12,6 +12,9 @@ import { catStateFor } from '../state/catState';
 import { catDef } from '../data/cats';
 import { STAFF } from '../data/staff';
 import { dutyLabel } from '../systems/Staff';
+import { economy } from '../state/economyState';
+import { INGREDIENTS, ingredient } from '../data/ingredients';
+import { UPGRADES, type Upgrade } from '../data/upgrades';
 import { jobProgress, type KitchenEvent } from '../systems/Kitchen';
 import type { Sound } from '../data/recipes';
 
@@ -61,11 +64,16 @@ export class KitchenScene extends Phaser.Scene {
   private message!: Phaser.GameObjects.Text;
   private emptyHint!: Phaser.GameObjects.Text;
   private staffLine!: Phaser.GameObjects.Text;
+  private fishText!: Phaser.GameObjects.Text;
+  private pantryLabel!: Phaser.GameObjects.Text;
+  /** Everything in the pantry & shop panel while it is open (empty when closed). */
+  private shopObjects!: Phaser.GameObjects.GameObject[];
   private leaving = false;
 
   init(): void {
     // Phaser reuses this scene object on every visit: nothing from the last one may survive (see sceneRestart.test.ts).
     this.leaving = false;
+    this.shopObjects = [];
   }
 
   create(): void {
@@ -83,8 +91,10 @@ export class KitchenScene extends Phaser.Scene {
     text(this, 24, 458, 'SERVING SHELF', 11, PAL.creamShade).setOrigin(0, 0.5);
     this.message = text(this, LOGICAL_WIDTH / 2, 566, '', 12, PAL.lampGlow).setDepth(5);
     this.emptyHint = text(this, LOGICAL_WIDTH / 2, 79, 'No orders yet.\nCats order once they sit down.', 11, PAL.creamShade).setAlign('center');
-    this.staffLine = text(this, 226, 604, '', 10, PAL.creamShade).setWordWrapWidth(240).setAlign('center');
+    this.fishText = text(this, LOGICAL_WIDTH - 12, 26, '', 11, PAL.lampGlow).setOrigin(1, 0.5);
+    this.staffLine = text(this, 268, 604, '', 10, PAL.creamShade).setWordWrapWidth(168).setAlign('center');
     this.drawBackButton();
+    this.drawPantryButton();
   }
 
   update(_time: number, delta: number): void {
@@ -142,8 +152,93 @@ export class KitchenScene extends Phaser.Scene {
     back.on('pointerup', () => this.leave());
   }
 
+  private drawPantryButton(): void {
+    const b = this.add.container(132, 604).setDepth(900);
+    this.pantryLabel = text(this, 0, 0, 'pantry', 13);
+    b.add([this.add.rectangle(0, 0, 78, 40, PAL.sageDark).setStrokeStyle(2, PAL.outline), this.pantryLabel]);
+    b.setSize(78, 40).setInteractive();
+    b.on('pointerup', () => this.renderShop(''));
+  }
+
+  /**
+   * The pantry & shop panel, drawn from scratch each time something changes (a few dozen objects, only while open).
+   * Ingredients are restocked for fish; upgrades are bought once. All rules are in systems/Economy.ts.
+   */
+  private renderShop(note: string): void {
+    this.closeShop();
+    const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      this.shopObjects.push(o);
+      return o;
+    };
+    const D = 2000;
+    // A dim backdrop that also swallows taps, so nothing underneath is pressed by accident.
+    add(this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
+    add(this.add.rectangle(12, 36, 336, 570, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline).setDepth(D + 1));
+    const label = (x: number, y: number, s: string, size = 11, colour: number = PAL.outline, originX = 0.5) =>
+      add(text(this, x, y, s, size, colour).setOrigin(originX, 0.5).setDepth(D + 2));
+    const button = (x: number, y: number, w: number, s: string, enabled: boolean, onTap: () => void) => {
+      const box = add(this.add.rectangle(x, y, w, 26, enabled ? PAL.sage : PAL.creamShade).setOrigin(1, 0.5).setStrokeStyle(2, enabled ? PAL.outline : PAL.steel).setDepth(D + 2));
+      label(x - w / 2, y, s, 10, enabled ? PAL.outline : PAL.steelDark);
+      if (enabled) box.setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
+    };
+
+    label(24, 56, 'Pantry & shop', 14, PAL.outline, 0);
+    label(336, 56, `fish ${economy.fish} · lv ${economy.level}`, 11, PAL.terracotta, 1);
+
+    label(24, 86, 'INGREDIENTS', 10, PAL.outlineSoft, 0);
+    INGREDIENTS.forEach((ing, i) => {
+      const y = 108 + i * 30;
+      const have = economy.stockOf(ing.id);
+      label(24, y, ing.name, 11, PAL.outline, 0);
+      label(196, y, `${have}/${economy.stockCap}`, 11, have === 0 ? PAL.terracotta : PAL.outline);
+      const full = have >= economy.stockCap;
+      const canPay = economy.fish >= ing.price;
+      const free = !full && !canPay && have === 0;
+      const text_ = full ? 'full' : free ? 'free portion' : `+${ing.portions} · ${ing.price} fish`;
+      button(336, y, 92, text_, !full && (canPay || free), () => {
+        const r = economy.buy(ing.id);
+        this.renderShop(r.ok ? (r.free ? `A free portion of ${ing.name.toLowerCase()}, on the house.` : `Bought ${r.bought} ${ing.name.toLowerCase()}.`) : 'Not enough fish.');
+      });
+    });
+
+    label(24, 300, 'UPGRADES', 10, PAL.outlineSoft, 0);
+    UPGRADES.forEach((u, j) => {
+      const y = 330 + j * 52;
+      label(24, y - 8, u.name, 11, PAL.outline, 0);
+      label(24, y + 8, u.blurb, 9, PAL.outlineSoft, 0);
+      const r = economy.canBuyUpgrade(u.id);
+      button(336, y, 92, this.upgradeLabel(u, r), r.ok, () => {
+        economy.buyUpgrade(u.id);
+        this.renderShop(`${u.name}: bought!`);
+      });
+    });
+
+    label(LOGICAL_WIDTH / 2, 556, note, 10, PAL.terracotta);
+    const close = add(this.add.rectangle(LOGICAL_WIDTH / 2, 584, 120, 30, PAL.terracotta).setStrokeStyle(2, PAL.outline).setDepth(D + 2).setInteractive({ useHandCursor: true }));
+    close.on('pointerdown', () => this.closeShop());
+    label(LOGICAL_WIDTH / 2, 584, 'close', 12, PAL.cream);
+    audio.pour();
+  }
+
+  private upgradeLabel(u: Upgrade, r: ReturnType<typeof economy.canBuyUpgrade>): string {
+    if (r.ok) return `${u.cost} fish`;
+    if (r.reason === 'owned') return 'owned';
+    if (r.reason === 'level') return `level ${u.minLevel}`;
+    if (r.reason === 'requires') return 'needs earlier';
+    return `${u.cost} fish`;
+  }
+
+  private closeShop(): void {
+    for (const o of this.shopObjects) o.destroy();
+    this.shopObjects = [];
+  }
+
   /** Redraw everything from the kitchen's state. Cheap: a handful of objects, set every frame. */
   private refresh(): void {
+    this.fishText.setText(`fish ${economy.fish} · lv ${economy.level}`);
+    const anyMissing = kitchen.tickets.some((t) => t.status === 'waiting' && kitchen.missingFor(t.item));
+    this.pantryLabel.setText(anyMissing ? 'pantry !' : 'pantry');
+    this.pantryLabel.setColor(css(anyMissing ? PAL.lampGlow : PAL.cream));
     const tickets = kitchen.tickets;
     this.emptyHint.setVisible(tickets.length === 0);
 
@@ -151,8 +246,10 @@ export class KitchenScene extends Phaser.Scene {
       const t = tickets[i];
       this.showCard(card, t);
       if (!t) return;
-      const state = t.status === 'waiting' ? 'tap to start' : t.status === 'cooking' ? 'being made' : 'on the shelf';
+      const missing = t.status === 'waiting' ? kitchen.missingFor(t.item) : null;
+      const state = missing ? `out of ${ingredient(missing).name.toLowerCase()}` : t.status === 'waiting' ? 'tap to start' : t.status === 'cooking' ? 'being made' : 'on the shelf';
       card.note.setText(state);
+      card.note.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
       card.box.setFillStyle(t.status === 'waiting' ? PAL.cream : t.status === 'cooking' ? PAL.honeyLight : PAL.sage);
     });
 
@@ -191,10 +288,11 @@ export class KitchenScene extends Phaser.Scene {
         s.bar.width = s.barBack.width * jobProgress(job);
       } else {
         s.dish.setText('');
-        s.prompt.setText(next ? `Tap to start ${menuItem(next.item).name}` : station.idle);
-        s.prompt.setColor(css(PAL.outlineSoft));
+        const missing = next ? kitchen.missingFor(next.item) : null;
+        s.prompt.setText(missing ? `Out of ${ingredient(missing).name.toLowerCase()}` : next ? `Tap to start ${menuItem(next.item).name}` : station.idle);
+        s.prompt.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
         s.bar.width = 0;
-        s.box.setFillStyle(next ? PAL.honeyLight : PAL.honey);
+        s.box.setFillStyle(next && !missing ? PAL.honeyLight : PAL.honey);
       }
     }
   }
@@ -218,6 +316,8 @@ export class KitchenScene extends Phaser.Scene {
     if (r.ok) {
       audio.chirp();
       this.say(`${menuItem(t.item).name}: to the ${STATIONS.find((s) => s.id === r.station)!.name.toLowerCase()}`);
+    } else if (r.reason === 'out-of-stock') {
+      this.say(`Out of ${ingredient(r.missing).name.toLowerCase()}: restock at the pantry.`);
     } else if (r.reason === 'busy') {
       this.say('That station is busy. It will wait.');
     } else if (r.reason === 'started') {
@@ -233,8 +333,11 @@ export class KitchenScene extends Phaser.Scene {
     }
     if (!kitchen.jobs[id]) {
       const next = kitchen.nextFor(id);
-      if (next) kitchen.start(next.id);
-      else this.say('Nothing to make here right now.');
+      if (!next) this.say('Nothing to make here right now.');
+      else {
+        const r = kitchen.start(next.id);
+        if (!r.ok && r.reason === 'out-of-stock') this.say(`Out of ${ingredient(r.missing).name.toLowerCase()}: restock at the pantry.`);
+      }
       return;
     }
     const { result, events } = kitchen.tap(id);

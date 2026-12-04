@@ -16,6 +16,8 @@ import { getSpawner, nextVisitorId, takenSeats, visitors } from '../state/visito
 import { kitchen } from '../state/kitchenState';
 import { resetStaff, staff } from '../state/staffState';
 import { jobProgress } from '../systems/Kitchen';
+import { unlocksAt } from '../systems/Economy';
+import { PAL } from '../art/palette';
 import { staffRole } from '../data/staff';
 import { menuItem } from '../data/menu';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
@@ -68,6 +70,7 @@ export class CafeScene extends Phaser.Scene {
   /** The visiting cats' sprites; their visits themselves live in state/visitorState.ts so they survive a trip to the play screen. */
   private visitorCats: VisitorCat[] = [];
   private fishText!: Phaser.GameObjects.Text;
+  private xpBar!: Phaser.GameObjects.Rectangle;
   private counterImage!: Phaser.GameObjects.Image;
   /** A small label over a staff cat while she works, showing what she is making. */
   private staffLabels = new Map<string, Phaser.GameObjects.Text>();
@@ -105,7 +108,7 @@ export class CafeScene extends Phaser.Scene {
     cam.setZoom(1);
     cam.setScroll(0, 0);
 
-    this.applyDevHearts();
+    this.applyDevFlags();
     this.drawRoom();
     this.drawFurniture();
     this.drawBowls();
@@ -190,17 +193,21 @@ export class CafeScene extends Phaser.Scene {
   }
 
   /**
-   * Dev only: `/?hearts=3` gives every cat at least that many hearts, so staff can be tried without first petting a shy
-   * cat for minutes. Stripped from production builds.
+   * Dev only, stripped from production builds: `/?hearts=3` gives every cat at least that many hearts, so staff can be tried
+   * without first petting a shy cat for minutes, and `/?fish=50` adds that many fish, so the shop can be tried.
    */
-  private applyDevHearts(): void {
+  private applyDevFlags(): void {
     if (!import.meta.env.DEV) return;
-    const hearts = Number(new URLSearchParams(location.search).get('hearts'));
-    if (!Number.isFinite(hearts) || hearts <= 0) return;
-    for (const def of CATS) {
-      const st = catStateFor(def.id);
-      st.friendship = Math.max(st.friendship, hearts * TUNING.friendship.pointsPerHeart);
+    const params = new URLSearchParams(location.search);
+    const hearts = Number(params.get('hearts'));
+    if (Number.isFinite(hearts) && hearts > 0) {
+      for (const def of CATS) {
+        const st = catStateFor(def.id);
+        st.friendship = Math.max(st.friendship, hearts * TUNING.friendship.pointsPerHeart);
+      }
     }
+    const fish = Number(params.get('fish'));
+    if (Number.isFinite(fish) && fish > 0 && !this.fromPlay && !this.fromKitchen) economy.earn(fish);
   }
 
   /** Bring back the visitors who are already in the café (e.g. after the play screen). */
@@ -213,7 +220,7 @@ export class CafeScene extends Phaser.Scene {
    * keep clear of them. `dt` is 0 while the camera is moving, so visits pause with the rest of the café.
    */
   private updateVisitors(dt: number): { x: number; y: number }[] {
-    const arrival = getSpawner().update(dt, visitors.length, takenSeats());
+    const arrival = getSpawner().update(dt, visitors.length, takenSeats(), economy.level);
     if (arrival) {
       const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat));
       visitor.id = nextVisitorId();
@@ -226,6 +233,7 @@ export class CafeScene extends Phaser.Scene {
         audio.chirp();
         kitchen.addTicket(vc.visitor.id, vc.visitor.order, vc.coatId); // the order goes to the kitchen
       }
+      if (out.event === 'served') this.earnXp(vc);
       if (out.event === 'gift' && out.gift > 0) this.giveGift(vc, out.gift);
       if (out.state === 'gone') {
         vc.destroy();
@@ -234,6 +242,24 @@ export class CafeScene extends Phaser.Scene {
       }
     }
     return this.visitorCats.map((vc) => ({ x: vc.sprite.x, y: vc.sprite.y }));
+  }
+
+  /** Serving a visitor earns the café experience, more for a happier one; a new level is announced. */
+  private earnXp(vc: VisitorCat): void {
+    const level = economy.addXp(economy.xpForServing(vc.visitor.mood));
+    this.refreshHud();
+    if (level) this.showLevelUp(level);
+  }
+
+  /** A banner for a new café level, with what it brings. */
+  private showLevelUp(level: number): void {
+    const lines = [`Café level ${level}!`, ...unlocksAt(level)];
+    const banner = this.add
+      .text(LOGICAL_WIDTH / 2, 120, lines.join('\n'), { fontFamily: 'monospace', fontSize: '14px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 4, align: 'center' })
+      .setOrigin(0.5)
+      .setDepth(1200);
+    audio.chirp();
+    this.tweens.add({ targets: banner, y: 96, alpha: 0, delay: 2200, duration: 900, onComplete: () => banner.destroy() });
   }
 
   /** A visitor leaves a gift of fish on their seat. */
@@ -329,11 +355,14 @@ export class CafeScene extends Phaser.Scene {
       .text(LOGICAL_WIDTH - 10, 8, '', { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 3 })
       .setOrigin(1, 0)
       .setDepth(1100);
+    this.add.rectangle(LOGICAL_WIDTH - 10, 26, 76, 4, PAL.outline).setOrigin(1, 0).setDepth(1100);
+    this.xpBar = this.add.rectangle(LOGICAL_WIDTH - 86, 26, 0, 4, PAL.sage).setOrigin(0, 0).setDepth(1101);
     this.refreshHud();
   }
 
   private refreshHud(): void {
-    this.fishText.setText(`fish ${economy.fish}`);
+    this.fishText.setText(`fish ${economy.fish} · lv ${economy.level}`);
+    this.xpBar.width = 76 * economy.levelProgress;
   }
 
   /** Every cat starts where his definition says (or where he was when we last left), then wanders, naps and blinks on his own. */
