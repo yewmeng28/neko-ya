@@ -47,6 +47,8 @@ Next up: finishing Phase 2 (a cat profile panel, adoption, the navigation bar), 
 
 ## How to play
 
+There is also a **how to play guide** inside the game: tap **? how to play** on the title screen, or the **?** at the top-left of the café. It is a few short pages covering your cats, visitors, the kitchen, staff, fish, decorating, regulars and adoption, and saving.
+
 | Do this | Get this |
 |---|---|
 | Tap the title screen | Opens the café and unlocks sound (iPhone needs a tap first) |

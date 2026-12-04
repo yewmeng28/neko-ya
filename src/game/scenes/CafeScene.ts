@@ -12,6 +12,7 @@ import { clearSpotFor } from '../systems/geometry';
 import { room } from '../state/roomState';
 import { FurniturePanel } from '../ui/FurniturePanel';
 import { CatProfilePanel } from '../ui/CatProfilePanel';
+import { GuidePanel } from '../ui/GuidePanel';
 import { regulars } from '../state/regularsState';
 import { ADOPTED_START, defFromAdopted } from '../systems/Regulars';
 import { visitorKind } from '../data/visitors';
@@ -92,6 +93,7 @@ export class CafeScene extends Phaser.Scene {
   private decorateLabel!: Phaser.GameObjects.Text;
   private panel!: FurniturePanel;
   private profile!: CatProfilePanel;
+  private guide!: GuidePanel;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -141,8 +143,10 @@ export class CafeScene extends Phaser.Scene {
     this.drawHud();
     this.panel = new FurniturePanel(this, () => takenSeats());
     this.profile = new CatProfilePanel(this, { onAdopt: (id) => this.adopt(id) });
+    this.guide = new GuidePanel(this);
     this.drawDecorateButton();
     this.drawRosterButton();
+    this.drawGuideButton();
     this.setupInput();
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
@@ -426,7 +430,7 @@ export class CafeScene extends Phaser.Scene {
     b.add([this.add.rectangle(0, 0, 76, 24, PAL.terracotta).setStrokeStyle(2, PAL.outline), this.decorateLabel]);
     b.setSize(76, 24).setInteractive();
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen) return;
       this.setDecorating(!this.decorating);
     });
   }
@@ -542,13 +546,24 @@ export class CafeScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: 126, alpha: 0, delay: 1800 + delay, duration: 900, onComplete: () => t.destroy() });
   }
 
+  /** A small "?" at the top-left that opens the guide. */
+  private drawGuideButton(): void {
+    const b = this.add.container(22, 20).setDepth(1100);
+    b.add([this.add.rectangle(0, 0, 28, 24, PAL.sageDark).setStrokeStyle(2, PAL.outline), this.add.text(0, 0, '?', { fontFamily: 'monospace', fontSize: '14px', color: '#f6ead3' }).setOrigin(0.5)]);
+    b.setSize(28, 24).setInteractive();
+    b.on('pointerup', () => {
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.decorating) return;
+      this.guide.open();
+    });
+  }
+
   /** The "cats" button, bottom-right: everyone in the café, and the regulars. */
   private drawRosterButton(): void {
     const b = this.add.container(LOGICAL_WIDTH - 46, 616).setDepth(1100);
     b.add([this.add.rectangle(0, 0, 76, 24, PAL.sageDark).setStrokeStyle(2, PAL.outline), this.add.text(0, 0, 'cats', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3' }).setOrigin(0.5)]);
     b.setSize(76, 24).setInteractive();
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.decorating) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.decorating) return;
       this.profile.openRoster();
     });
   }
@@ -601,7 +616,7 @@ export class CafeScene extends Phaser.Scene {
   private setupInput(): void {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen) return; // decorating: only the slot markers respond
+      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen) return; // decorating: only the slot markers respond
       const cats = over.filter((o): o is CatSprite => o instanceof CatSprite);
       // A visiting cat is served; one of the residents opens the play screen.
       const visitor = cats.find((c) => c.getData('visitor'));
