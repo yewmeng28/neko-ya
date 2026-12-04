@@ -24,7 +24,7 @@ export class VisitorCat {
   constructor(
     private readonly scene: Phaser.Scene,
     readonly visitor: Visitor,
-    coatId: string,
+    readonly coatId: string,
   ) {
     this.sprite = new CatSprite(scene, visitor.x, visitor.y, coatCatId(coatId)).setScale(2);
     this.sprite.setData('visitor', visitor);

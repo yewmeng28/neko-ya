@@ -1134,6 +1134,8 @@ Acceptance criteria:
 
 ## Phase 4 — Kitchen, café management and economy
 
+**Status: the kitchen screen is implemented** (awaiting real-phone tuning): tap the counter in the café and the camera dives in to a close-up kitchen. Each visitor's order appears as a ticket with their portrait; tap it (or a station) to start. Four stations, each a short tap-and-wait recipe (fish board: slice; milk pot: pour, warm, pour out; tea kettle: add, steep, pour; taiyaki iron: press, bake, flip, bake, take out). Finished dishes wait on the serving shelf, and tapping the waiting cat in the café serves them from it. No timers and nothing can be spoiled. Not yet: ingredients and inventory, fish coins and upgrades, staff taking over orders, and saving. Code: `systems/Prep.ts`, `systems/Kitchen.ts`, `data/recipes.ts`, `scenes/KitchenScene.ts`.
+
 Implement:
 - The kitchen screen (zoom from the counter, order tickets, stations, serving shelf).
 - Initial cat-safe recipes.

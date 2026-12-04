@@ -1,6 +1,6 @@
 import { SEATS } from '../data/cafeLayout';
 import { TUNING } from '../tuning';
-import { Visitor } from '../systems/Visitor';
+import type { Visitor } from '../systems/Visitor';
 import { VisitorSpawner } from '../systems/VisitorSpawner';
 
 /**
@@ -15,6 +15,10 @@ export interface ActiveVisitor {
 }
 
 export const visitors: ActiveVisitor[] = [];
+
+let nextId = 1;
+/** A number for each new visitor, so the kitchen can tell whose order is whose. */
+export const nextVisitorId = (): number => nextId++;
 
 let spawner = new VisitorSpawner(TUNING.visitors, SEATS);
 

@@ -11,7 +11,8 @@ import { FOOD_BOWL, FOOD_SPOT, SEATS, TABLES, WATER_BOWL, WATER_SPOT, inboundRou
 import { addFish, getBowls, getFish, type Bowls } from '../state/worldState';
 import { VisitorCat } from '../entities/VisitorCat';
 import { Visitor } from '../systems/Visitor';
-import { getSpawner, takenSeats, visitors } from '../state/visitorState';
+import { getSpawner, nextVisitorId, takenSeats, visitors } from '../state/visitorState';
+import { kitchen } from '../state/kitchenState';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
 import type { AutonomyContext } from '../systems/Autonomy';
 import { audio } from '../audio/audio';
@@ -35,9 +36,14 @@ const WAINSCOT_TOP = 208;
 const ZOOM_IN = 3;
 const ZOOM_MS = 450;
 
+/** The counter's middle, where the camera dives into the kitchen and comes back out. */
+const COUNTER_FOCUS = { x: 272, y: 212 };
+
 export interface CafeData {
   /** True when arriving back from the play screen: zoom back out instead of just appearing. */
   fromPlay?: boolean;
+  /** True when arriving back from the kitchen counter: zoom back out from the counter. */
+  fromKitchen?: boolean;
   /** The cat that was being played with. */
   catId?: string;
 }
@@ -57,12 +63,15 @@ export class CafeScene extends Phaser.Scene {
   /** The visiting cats' sprites; their visits themselves live in state/visitorState.ts so they survive a trip to the play screen. */
   private visitorCats: VisitorCat[] = [];
   private fishText!: Phaser.GameObjects.Text;
+  private counterImage!: Phaser.GameObjects.Image;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
   /** True while zooming in or out: the cats hold still and touches are ignored. */
   private transitioning = false;
   private fromPlay = false;
+  private fromKitchen = false;
+  private kitchenBadge!: Phaser.GameObjects.Text;
   /** The cat we are coming back from the play screen with, so the camera zooms out of the right one. */
   private returnCatId = CATS[0].id;
 
@@ -74,6 +83,7 @@ export class CafeScene extends Phaser.Scene {
     this.bowlImages = [];
     this.visitorCats = [];
     this.fromPlay = !!data?.fromPlay;
+    this.fromKitchen = !!data?.fromKitchen;
     this.returnCatId = data?.catId ?? CATS[0].id;
     this.transitioning = false;
     this.debug = null;
@@ -121,13 +131,14 @@ export class CafeScene extends Phaser.Scene {
       );
     }
     this.events.once('shutdown', () => this.cats.forEach((c) => this.saveCatState(c)));
-    if (this.fromPlay) this.zoomBackOut();
+    if (this.fromPlay || this.fromKitchen) this.zoomBackOut();
   }
 
   update(time: number, delta: number): void {
     const dt = Math.min(delta, MAX_FRAME_MS);
     const bowls = getBowls();
     const needs = TUNING.needs;
+    this.refreshKitchenBadge();
     const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
     for (const cat of this.cats) {
       const st = catStateFor(cat.id);
@@ -169,12 +180,16 @@ export class CafeScene extends Phaser.Scene {
     const arrival = getSpawner().update(dt, visitors.length, takenSeats());
     if (arrival) {
       const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat));
+      visitor.id = nextVisitorId();
       visitors.push({ visitor, coatId: arrival.coatId });
       this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
     }
     for (const vc of [...this.visitorCats]) {
       const out = vc.update(dt);
-      if (out.event === 'ordered') audio.chirp();
+      if (out.event === 'ordered') {
+        audio.chirp();
+        kitchen.addTicket(vc.visitor.id, vc.visitor.order, vc.coatId); // the order goes to the kitchen
+      }
       if (out.event === 'gift' && out.gift > 0) this.giveGift(vc, out.gift);
       if (out.state === 'gone') {
         vc.destroy();
@@ -196,14 +211,58 @@ export class CafeScene extends Phaser.Scene {
     this.tweens.add({ targets: label, y: label.y - 24, alpha: 0, duration: 1400, onComplete: () => label.destroy() });
   }
 
-  /** Serve a waiting visitor the dish they ordered. (Until the kitchen exists in Phase 4 it simply comes from the pantry.) */
+  /** Serve a waiting visitor their dish, if it is ready on the serving shelf; otherwise remind the player it is in the kitchen. */
   private serveVisitor(vc: VisitorCat): void {
-    if (!vc.visitor.isWaiting) {
-      vc.say(vc.visitor.kind.lines.arrive);
+    const v = vc.visitor;
+    if (!v.isWaiting) {
+      vc.say(v.kind.lines.arrive);
       return;
     }
-    vc.visitor.serve(vc.visitor.order);
+    if (!kitchen.hasDishFor(v.id)) {
+      vc.say(v.kind.lines.order);
+      this.pulseCounter();
+      return;
+    }
+    kitchen.serve(v.id);
+    v.serve(v.order);
     audio.eat();
+  }
+
+  /** The kitchen counter: tap it to go and prepare orders. A small badge shows how many wait and how many are ready. */
+  private drawCounter(): void {
+    const counter = this.counterImage;
+    counter.setInteractive();
+    counter.setData('counter', true);
+    this.kitchenBadge = this.add
+      .text(COUNTER_FOCUS.x, 248, '', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3', stroke: '#3b2a20', strokeThickness: 3 })
+      .setOrigin(0.5, 0)
+      .setDepth(250);
+  }
+
+  private refreshKitchenBadge(): void {
+    const waiting = kitchen.waiting.length;
+    const ready = kitchen.shelf.length;
+    const cooking = kitchen.tickets.length - waiting - ready;
+    const parts = [];
+    if (waiting + cooking > 0) parts.push(`orders ${waiting + cooking}`);
+    if (ready > 0) parts.push(`ready ${ready}`);
+    this.kitchenBadge.setText(parts.length ? parts.join(' · ') : 'kitchen');
+    this.kitchenBadge.setColor(ready > 0 ? '#c9f0b4' : waiting + cooking > 0 ? '#ffe9a8' : '#f6ead3');
+  }
+
+  private pulseCounter(): void {
+    this.tweens.add({ targets: this.counterImage, alpha: 0.6, duration: 120, yoyo: true, repeat: 2 });
+  }
+
+  /** Dive into the counter, then fade into the kitchen screen. */
+  private openKitchen(): void {
+    this.transitioning = true;
+    const target = clampPan(COUNTER_FOCUS.x, COUNTER_FOCUS.y, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const cam = this.cameras.main;
+    cam.pan(target.x, target.y, ZOOM_MS, 'Sine.easeInOut');
+    cam.zoomTo(ZOOM_IN, ZOOM_MS, 'Sine.easeInOut');
+    this.time.delayedCall(ZOOM_MS, () => cam.fadeOut(200, 0, 0, 0));
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Kitchen'));
   }
 
   private drawHud(): void {
@@ -293,6 +352,10 @@ export class CafeScene extends Phaser.Scene {
         this.openPlay(cat);
         return;
       }
+      if (over.some((o) => o.getData('counter'))) {
+        this.openKitchen();
+        return;
+      }
       // A cat standing at the bowl wins; otherwise a tap on a bowl refills it.
       const bowl = over.find((o) => o.getData('bowl'));
       if (bowl) this.refill(bowl.getData('bowl') as keyof Bowls);
@@ -315,7 +378,8 @@ export class CafeScene extends Phaser.Scene {
   private zoomBackOut(): void {
     this.transitioning = true;
     const cat = this.cats.find((c) => c.id === this.returnCatId)?.sprite ?? this.cats[0].sprite;
-    const target = clampPan(cat.x, cat.y - 24, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const focus = this.fromKitchen ? COUNTER_FOCUS : { x: cat.x, y: cat.y - 24 };
+    const target = clampPan(focus.x, focus.y, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     const cam = this.cameras.main;
     cam.setZoom(ZOOM_IN);
     cam.centerOn(target.x, target.y);
@@ -344,7 +408,8 @@ export class CafeScene extends Phaser.Scene {
     this.add.image(170, 168, TEX.lamp).setOrigin(0.5, 0).setDepth(1);
 
     // Counter + machine along the back wall, right side.
-    this.add.image(200, 184, TEX.counter).setOrigin(0).setDepth(2);
+    this.counterImage = this.add.image(200, 184, TEX.counter).setOrigin(0).setDepth(2);
+    this.drawCounter();
     this.add.image(212, 150, TEX.coffeeMachine).setOrigin(0).setDepth(2);
 
     // Plants.

@@ -161,3 +161,37 @@ describe('Kitchen', () => {
     expect(k.tickets.length).toBe(1);
   });
 });
+
+describe('a visit through the kitchen', () => {
+  it('an order is made and served, and the visitor then eats and leaves a gift', async () => {
+    const { Visitor } = await import('./Visitor');
+    const { SEATS, inboundRoute } = await import('../data/cafeLayout');
+    const { visitorKind } = await import('../data/visitors');
+    const { TUNING } = await import('../tuning');
+
+    const seat = SEATS[0];
+    const kind = visitorKind('kitten');
+    const v = new Visitor(kind, seat, 'milk', TUNING.visitors, inboundRoute(seat), () => 0.5);
+    v.id = 7;
+    const k = new Kitchen();
+
+    // They sit and order: the order reaches the kitchen.
+    for (let i = 0; i < 2000 && !v.isWaiting; i++) {
+      if (v.update(100).event === 'ordered') k.addTicket(v.id, v.order, 'grey');
+    }
+    expect(k.waiting.map((t) => t.id)).toEqual([7]);
+    expect(k.serve(7)).toBe(false); // nothing on the shelf yet: the café cannot serve them
+
+    cook(k, 7);
+    expect(k.hasDishFor(7)).toBe(true);
+    expect(k.serve(7) && v.serve(v.order)).toBe(true);
+
+    const events: string[] = [];
+    for (let i = 0; i < 5000 && v.state !== 'gone'; i++) {
+      const e = v.update(100).event;
+      if (e) events.push(e);
+    }
+    expect(events).toEqual(['served', 'gift', 'left']);
+    expect(k.tickets).toEqual([]);
+  });
+});

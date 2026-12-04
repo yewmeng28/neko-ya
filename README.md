@@ -41,9 +41,9 @@ The game is built in phases (see [`docs/GDD.md`](docs/GDD.md)). **Phase 1, the c
 - **The feather wand:** in the play screen, switch on the wand and drag a feather around. A cat watches a still feather but gets excited by a moving one, chases it, and pounces with a hop when you flick it near him. Playful cats (Mochi, Kuro) join in readily, a shy cat who doesn't trust you yet hardly at all, and Mochi's favourite toy is the wand, so it counts for more. Chasing tires him until he curls up to rest (never a penalty). Each pounce cheers him up and earns a little friendship.
 - **A life of his own:** when nobody's touching him he sits, wanders around the furniture, and naps, shaped by his personality and energy. The cats move differently: Kuro is quick and roams the whole café, Mochi trots about around his rug, Yuki strolls slowly and stays near her window. Each walk varies a little, they start their day at different moments, and they pick destinations away from each other, so they don't move as a pack.
 
-- **Visiting cats (first slice):** strays, kittens, elders, fancy cats and wanderers, in a range of coats, drop in on their own. Each heads for a seat that suits them (a cushion for an elder, a quiet corner for a stray), settles and shows a thought bubble with what they'd like. They wait contentedly, never impatient. **Tap a waiting visitor to serve them**; they eat, linger, leave a gift of fish and head out. Fish aren't saved yet, and there's no kitchen yet: that's next.
+- **Visiting cats (first slice):** strays, kittens, elders, fancy cats and wanderers, in a range of coats, drop in on their own. Each heads for a seat that suits them (a cushion for an elder, a quiet corner for a stray), settles and shows a thought bubble with what they'd like. They wait contentedly, never impatient. Their order goes to the kitchen: **tap the counter** to zoom into a close-up **kitchen**, make the dish at one of four stations (slice, pour, steep, bake: a few taps and a short wait, never a timer race), and it waits on the serving shelf. Back in the café, **tap the waiting cat to serve them**; they eat, linger, leave a gift of fish and head out. Fish aren't saved yet.
 
-Next up: finishing Phase 2 (a cat profile panel, adoption, the navigation bar), then more visiting-cat life (petting them, company), a kitchen counter screen with a cat-safe menu, and resident cats as staff (see the roadmap in [`docs/GDD.md`](docs/GDD.md)).
+Next up: finishing Phase 2 (a cat profile panel, adoption, the navigation bar), then more visiting-cat life (petting them, company), ingredients and the fish economy, and resident cats as staff who take over orders (see the roadmap in [`docs/GDD.md`](docs/GDD.md)).
 
 ## How to play
 
@@ -57,7 +57,8 @@ Next up: finishing Phase 2 (a cat profile panel, adoption, the navigation bar), 
 | Tap **wand**, then drag | Play with the feather instead of petting |
 | Tap **← café** | Back to the café, where he carries on with his day |
 | Tap a bowl in the café | Refill the food or water |
-| Tap a visiting cat with a thought bubble | Serve them what they ordered; they leave a gift of fish |
+| Tap the counter in the café | Zoom into the kitchen: tap an order, then tap its station to make it |
+| Tap a visiting cat whose dish is on the shelf | Serve them; they leave a gift of fish |
 
 ## Develop
 
@@ -76,6 +77,7 @@ Handy URLs while developing (add to the address):
 |---|---|
 | `/?debug` | An overlay with FPS, the touch areas, petting zones, intensity, comfort, audio state, the cat AI's state and the save status |
 | `/?scene=Cafe` | Skips the title screen (dev server only) |
+| `/?scene=Kitchen` | The kitchen counter directly (dev server only) |
 | `/?scene=Play&cat=kuro` | Opens the play screen directly, for any cat (dev server only) |
 | `/?scene=Poses&cat=yuki` | Gallery of every animation for one cat: `mochi`, `yuki` or `kuro` (dev server only) |
 

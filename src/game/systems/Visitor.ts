@@ -71,6 +71,8 @@ export function giftSize(kind: VisitorKind, sat: number): number {
  */
 export class Visitor {
   state: VisitorState = 'entering';
+  /** Who this is, to match the visitor with their order in the kitchen. Set by whoever creates the visit. */
+  id = 0;
   x: number;
   y: number;
   /** What they ordered. */
