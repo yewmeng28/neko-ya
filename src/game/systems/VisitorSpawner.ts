@@ -44,7 +44,8 @@ export class VisitorSpawner {
 
   constructor(
     private readonly cfg: VisitorConfig,
-    private readonly seats: Seat[],
+    /** The seats there are right now (they change as furniture is placed), or a fixed list. */
+    private readonly seats: Seat[] | (() => Seat[]),
     private readonly rng: Rng = Math.random,
   ) {
     this.timeMs = cfg.firstMs;
@@ -59,7 +60,7 @@ export class VisitorSpawner {
     }
     const kinds = VISITOR_KINDS.filter((k) => k.minLevel <= level);
     const kind = kinds[pickWeighted(kinds.map((k) => k.weight), this.rng())];
-    const seat = chooseSeat(this.seats, taken, kind, this.rng);
+    const seat = chooseSeat(typeof this.seats === 'function' ? this.seats() : this.seats, taken, kind, this.rng);
     if (!seat) {
       this.timeMs = 1000;
       return null;

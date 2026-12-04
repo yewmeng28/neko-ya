@@ -91,6 +91,8 @@ export class Visitor {
   private fitOfSeat: number;
   private fitOfDish = 1;
   private gift = 0;
+  /** Added to their satisfaction (decoration such as an aquarium makes a visit a little nicer). Set by whoever creates the visit. */
+  moodBonus = 0;
 
   constructor(
     readonly kind: VisitorKind,
@@ -127,7 +129,7 @@ export class Visitor {
 
   /** How content they are right now, 0..1 (what the gift will be based on). */
   get mood(): number {
-    return satisfaction(this.fitOfSeat, this.fitOfDish, waitMood(this.waitedMs, this.cfg));
+    return Math.min(1, satisfaction(this.fitOfSeat, this.fitOfDish, waitMood(this.waitedMs, this.cfg)) + this.moodBonus);
   }
 
   private enter(state: VisitorState): void {

@@ -7,19 +7,21 @@ import type { BowlSpot } from '../systems/Autonomy';
  * this from placed furniture; for now it is described here once and shared by the scene and the AI.
  */
 
-/** Table centres (bottom-centre of the table sprite). */
-export const TABLES: { x: number; y: number }[] = [
-  { x: 78, y: 470 },
-  { x: 282, y: 470 },
-];
-
 /** The floor area a cat's feet may stand on (clear of the wall and the edges). */
 export const WALK_BOUNDS: Rect = { x: 40, y: 300, w: 280, h: 310 };
 
-/** Footprints cats must walk around: each table with its two chairs, and the big plant. */
+/** What is always in the way: the big plant. (Furniture the player places adds to this, see state/roomState.ts.) */
+export const FIXED_OBSTACLES: Rect[] = [{ x: 316, y: 556, w: 44, h: 70 }];
+
+/**
+ * Footprints cats must walk around: the placed furniture, then the fixed obstacles. This array is shared with the cat AI and
+ * is updated in place whenever furniture is placed or picked up (state/roomState.ts), so everything holding it stays
+ * current. It starts as the café begins: two tables and the plant.
+ */
 export const OBSTACLES: Rect[] = [
-  ...TABLES.map((t) => ({ x: t.x - 58, y: t.y - 42, w: 116, h: 60 })),
-  { x: 316, y: 556, w: 44, h: 70 },
+  { x: 20, y: 428, w: 116, h: 60 },
+  { x: 224, y: 428, w: 116, h: 60 },
+  ...FIXED_OBSTACLES,
 ];
 
 /**
@@ -34,15 +36,12 @@ export const WATER_SPOT: BowlSpot = { x: 144, y: 308, facing: 1 };
 /** Where Mochi starts: on the rug. */
 export const MOCHI_START = { x: 180, y: 340 };
 
-/** Where visiting cats come in: just off the bottom edge of the floor, beside the window side of the room. */
-export const DOOR = { x: 180, y: 650 };
-/** The clear aisle between the two tables: visitors walk up it, then turn off to their seat. */
-export const AISLE_X = 180;
+/** What makes a seat suit a cat. */
+export type SeatTag = 'soft' | 'quiet' | 'table' | 'enclosed' | 'high' | 'sunny' | 'premium';
 
-/** What makes a seat suit a cat: somewhere soft, somewhere quiet, or a proper place at a table. */
-export type SeatTag = 'soft' | 'quiet' | 'table';
-
+/** A place a cat can sit, made by the furniture placed in a slot (see systems/Room.ts). */
 export interface Seat {
+  /** `<slot id>:<index>`, e.g. "L1:0". */
   id: string;
   /** Where the cat sits (feet), and which way he faces. */
   x: number;
@@ -55,28 +54,53 @@ export interface Seat {
   tags: SeatTag[];
 }
 
-/**
- * Four chairs (two at each table) and two cushions by the rug. The chairs furthest from the door are the quiet ones.
- * Phase 5 makes seats real furniture the player places; for now they are listed here once.
- */
-export const SEATS: Seat[] = [
-  ...TABLES.flatMap((t, i): Seat[] => [
-    { id: `t${i}-l`, x: t.x - 34, y: t.y + 6, facing: 1, depth: t.y + 21, approach: { x: t.x - 34, y: t.y + 40 }, tags: i === 0 ? ['table', 'quiet'] : ['table'] },
-    { id: `t${i}-r`, x: t.x + 34, y: t.y + 6, facing: -1, depth: t.y + 21, approach: { x: t.x + 34, y: t.y + 40 }, tags: ['table'] },
-  ]),
-  { id: 'cushion-l', x: 110, y: 395, facing: 1, depth: 395, approach: { x: 110, y: 420 }, tags: ['soft'] },
-  { id: 'cushion-r', x: 250, y: 395, facing: -1, depth: 395, approach: { x: 250, y: 420 }, tags: ['soft', 'quiet'] },
-];
+/** How big a piece of furniture is, and so which slots it fits. */
+export type SlotSize = 'large' | 'small' | 'wall';
 
 /**
- * The walk in from the door to just before a seat: up the aisle between the tables, then across to the seat's approach
- * point. Straight lines between these points never cross a table (the layout test checks).
+ * A place furniture can go. Rooms are laid out in fixed slots rather than anywhere at all: simple to use on a phone, and the
+ * cats' routes through the room are known to be clear (checked by a test). A slot can add qualities to every seat on it
+ * (somewhere quiet, away from the door).
  */
-export function inboundRoute(seat: Seat): { x: number; y: number }[] {
-  const route = [DOOR, { x: AISLE_X, y: 560 }];
-  if (seat.approach.y < 500) route.push({ x: AISLE_X, y: seat.approach.y });
-  route.push(seat.approach);
-  return route;
+export interface Slot {
+  id: string;
+  name: string;
+  size: SlotSize;
+  /** Bottom-centre of the furniture placed here. */
+  x: number;
+  y: number;
+  /** Which way a cat sits here, for furniture that does not choose. */
+  facing: 1 | -1;
+  /** Qualities every seat here gains (a slot far from the door is quiet). */
+  tags: SeatTag[];
+  /** Replaces the furniture's own approach distance: where a cat steps from before sitting (clear floor, in front of or beside it). */
+  approachDy?: number;
+}
+
+export const SLOTS: Slot[] = [
+  { id: 'L1', name: 'Table spot, left', size: 'large', x: 78, y: 470, facing: 1, tags: ['quiet'] },
+  { id: 'L2', name: 'Table spot, right', size: 'large', x: 282, y: 470, facing: -1, tags: [] },
+  { id: 'S1', name: 'Floor spot by the rug, left', size: 'small', x: 110, y: 395, facing: 1, tags: [], approachDy: 25 },
+  { id: 'S2', name: 'Floor spot by the rug, right', size: 'small', x: 250, y: 395, facing: -1, tags: ['quiet'], approachDy: 25 },
+  { id: 'S3', name: 'Floor spot, front left', size: 'small', x: 60, y: 560, facing: 1, tags: [], approachDy: 25 },
+  { id: 'S4', name: 'Floor spot, front right', size: 'small', x: 260, y: 560, facing: -1, tags: [], approachDy: 25 },
+  { id: 'W1', name: 'Window spot, left', size: 'wall', x: 56, y: 278, facing: 1, tags: ['quiet'], approachDy: 28 },
+  { id: 'W2', name: 'Window spot, middle', size: 'wall', x: 136, y: 278, facing: -1, tags: [], approachDy: 28 },
+];
+
+export const slot = (id: string): Slot | undefined => SLOTS.find((s) => s.id === id);
+
+/** Where visiting cats come in: just off the bottom edge of the floor. */
+export const DOOR = { x: 180, y: 650 };
+/** The clear aisle between the tables: visitors walk up it, then turn off to their seat. */
+export const AISLE_X = 180;
+
+/**
+ * The walk in from the door to just before a seat: straight up the aisle to the seat's row, then straight across to its
+ * approach point. Neither line crosses furniture in any slot (a test checks, with every slot filled).
+ */
+export function inboundRoute(approach: { x: number; y: number }): { x: number; y: number }[] {
+  return [DOOR, { x: AISLE_X, y: approach.y }, approach];
 }
 
 /**

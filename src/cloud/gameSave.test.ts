@@ -4,6 +4,7 @@ import { catStateFor, getCatState, resetCatStates } from '../game/state/catState
 import { getBowls, resetWorldState } from '../game/state/worldState';
 import { SAVE_VERSION } from '../game/save/SaveSchema';
 import { economy } from '../game/state/economyState';
+import { room } from '../game/state/roomState';
 
 beforeEach(() => {
   resetCatStates();
@@ -89,6 +90,17 @@ describe('Neko-ya as a cloud-saved app', () => {
     economy.state.upgrades.push('shelves-1');
     expect(adapter.fingerprint(adapter.read())).not.toBe(mid);
     expect(adapter.summary(adapter.read())).toContain('café level 1');
+  });
+
+  it('furniture counts as progress too: the starting room is empty of it, a bought or moved piece is not', () => {
+    expect(adapter.isEmpty(adapter.read())).toBe(true); // the starting tables and cushions alone are no progress
+    const before = adapter.fingerprint(adapter.read());
+    room.state.owned.igloo = 1;
+    expect(adapter.isEmpty(adapter.read())).toBe(false);
+    const bought = adapter.fingerprint(adapter.read());
+    expect(bought).not.toBe(before);
+    room.place('S3', 'igloo');
+    expect(adapter.fingerprint(adapter.read())).not.toBe(bought); // moving things around changes it too
   });
 
   it('describes each side of a conflict in hearts, in plain words', () => {

@@ -1,6 +1,7 @@
 import { OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { allCatStates, setCatState } from '../state/catState';
 import { economy, setEconomy } from '../state/economyState';
+import { room, setRoom } from '../state/roomState';
 import { getBowls, setBowls } from '../state/worldState';
 import { pointInRect } from '../systems/geometry';
 import { emptySave, parseSave, SAVE_VERSION, type SaveData } from './SaveSchema';
@@ -30,12 +31,13 @@ export function snapshotSave(now = Date.now()): SaveData {
     };
   }
   const bowls = getBowls();
-  save.world = { bowls: { food: round2(bowls.food), water: round2(bowls.water) }, economy: economy.snapshot() };
+  save.world = { bowls: { food: round2(bowls.food), water: round2(bowls.water) }, economy: economy.snapshot(), room: room.snapshot() };
   return save;
 }
 
 /** Put a save into the live cat state. Cats whose saved position is no longer valid start from their default. */
 export function applySave(save: SaveData, defaultsFor: (catId: string) => { x: number; y: number }): void {
+  setRoom(save.world.room); // first: where the furniture stands decides where a cat may be
   for (const [id, c] of Object.entries(save.cats)) {
     const spot = walkable(c.x, c.y) ? { x: c.x, y: c.y } : defaultsFor(id);
     setCatState(id, { ...spot, facing: c.facing, energy: c.energy, friendship: c.friendship, hunger: c.hunger, happiness: c.happiness, comfort: 0 });

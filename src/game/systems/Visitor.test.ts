@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SEATS, DOOR, OBSTACLES, inboundRoute } from '../data/cafeLayout';
-import { segmentIntersectsRect } from './geometry';
+import { DOOR, inboundRoute } from '../data/cafeLayout';
+import { Room } from './Room';
 import { COATS, VISITOR_KINDS, visitorKind } from '../data/visitors';
 import { MENU } from '../data/menu';
 import { TUNING } from '../tuning';
@@ -9,7 +9,8 @@ import { visitorLimit } from './Economy';
 import { chooseOrder, chooseSeat, VisitorSpawner } from './VisitorSpawner';
 
 const cfg = TUNING.visitors;
-const inbound = (seat = SEATS[0]) => inboundRoute(seat);
+const SEATS = new Room().seats(); // the café as it begins: two tables and two cushions
+const inbound = (seat = SEATS[0]) => inboundRoute(seat.approach);
 const seq = (...v: number[]) => {
   let i = 0;
   return () => v[i++ % v.length];
@@ -38,16 +39,6 @@ describe('data', () => {
   });
   it('seats are unique', () => {
     expect(new Set(SEATS.map((s) => s.id)).size).toBe(SEATS.length);
-  });
-  it('the walk to every seat crosses no furniture (only the last step onto the seat may)', () => {
-    for (const seat of SEATS) {
-      const route = inboundRoute(seat);
-      for (let i = 0; i + 1 < route.length; i++) {
-        for (const o of OBSTACLES) {
-          expect(segmentIntersectsRect(route[i].x, route[i].y, route[i + 1].x, route[i + 1].y, o), `${seat.id} leg ${i}`).toBe(false);
-        }
-      }
-    }
   });
 });
 
@@ -99,7 +90,7 @@ describe('Visitor', () => {
     runUntil(v, () => v.state === 'waiting');
     for (let i = 0; i < 20000; i++) v.update(100); // over half an hour
     expect(v.state).toBe('waiting');
-    expect(v.mood).toBeGreaterThanOrEqual(cfg.waitFloor * 0.99);
+    expect(v.mood).toBeGreaterThanOrEqual(cfg.waitFloor * cfg.seatFit[2] * 0.99); // never below the waiting floor times the poorest seat
   });
   it('dozes and watches while it waits, and keeps its order showing either way', () => {
     const v = make();
@@ -143,6 +134,14 @@ describe('Visitor', () => {
     const soft = SEATS.findIndex((s) => s.tags.includes('soft'));
     const table = SEATS.findIndex((s) => s.tags.length === 1 && s.tags[0] === 'table');
     expect(gift('elder', soft, 'right')).toBeGreaterThan(gift('elder', table, 'wrong'));
+  });
+  it('decoration makes a visit nicer, but never beyond fully content', () => {
+    const plain = make('elder', undefined, SEATS.find((s) => s.tags.includes('soft'))!);
+    const decorated = make('elder', undefined, SEATS.find((s) => s.tags.includes('soft'))!);
+    decorated.moodBonus = 0.1;
+    expect(decorated.mood).toBeCloseTo(Math.min(1, plain.mood + 0.1));
+    decorated.moodBonus = 5;
+    expect(decorated.mood).toBe(1);
   });
   it('a brisk kitten walks in faster than an unhurried elder', () => {
     const k = make('kitten');

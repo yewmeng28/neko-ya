@@ -106,19 +106,82 @@ export function generatePlaceholderTextures(scene: Phaser.Scene): void {
     rect(g, PAL.cream, 13, 22, 6, 4); // cup
   });
 
-  make(scene, TEX.table, 48, 40, (g) => {
-    box(g, 2, 0, 44, 16, PAL.honeyLight); // round-ish top
-    rect(g, PAL.honey, 3, 12, 42, 3);
-    rect(g, PAL.outline, 22, 16, 4, 20);
-    rect(g, PAL.walnut, 23, 16, 2, 20);
-    box(g, 12, 34, 24, 6, PAL.walnutDark);
+  // Furniture is at cat height: the "tuna bar" is a low table and its stools are low cushioned stools.
+  make(scene, TEX.table, 56, 28, (g) => {
+    box(g, 0, 0, 56, 12, PAL.honeyLight); // top
+    rect(g, PAL.honey, 1, 8, 54, 3);
+    rect(g, PAL.terracotta, 24, 3, 8, 2); // a little fish
+    rect(g, PAL.outline, 5, 12, 4, 16);
+    rect(g, PAL.walnut, 6, 12, 2, 16);
+    rect(g, PAL.outline, 47, 12, 4, 16);
+    rect(g, PAL.walnut, 48, 12, 2, 16);
   });
 
-  make(scene, TEX.chair, 24, 32, (g) => {
-    box(g, 4, 0, 16, 16, PAL.terracotta); // back
-    box(g, 2, 14, 20, 8, PAL.dustyPink); // seat
-    rect(g, PAL.outline, 4, 22, 3, 10);
-    rect(g, PAL.outline, 17, 22, 3, 10);
+  make(scene, TEX.chair, 22, 16, (g) => {
+    box(g, 0, 0, 22, 8, PAL.dustyPink); // cushioned seat
+    rect(g, PAL.cream, 3, 2, 16, 2);
+    rect(g, PAL.outline, 3, 8, 3, 8);
+    rect(g, PAL.outline, 16, 8, 3, 8);
+  });
+
+  // A raised dining shelf: a long board on posts, with two cushions on top.
+  make(scene, TEX.shelf, 80, 40, (g) => {
+    box(g, 0, 10, 80, 8, PAL.walnut);
+    rect(g, PAL.honey, 1, 11, 78, 2);
+    box(g, 8, 4, 24, 8, PAL.dustyPink);
+    box(g, 48, 4, 24, 8, PAL.dustyPink);
+    rect(g, PAL.outline, 8, 18, 4, 22);
+    rect(g, PAL.outline, 68, 18, 4, 22);
+    rect(g, PAL.walnutDark, 9, 18, 2, 22);
+    rect(g, PAL.walnutDark, 69, 18, 2, 22);
+  });
+
+  // An igloo bed: a dome with an arched opening (the back), and a rim (the front) that covers the sitting cat's feet.
+  make(scene, TEX.iglooBack, 64, 40, (g) => {
+    for (let y = 0; y < 40; y++) {
+      const t = (39 - y) / 39;
+      const half = Math.round(Math.sqrt(Math.max(0, 1 - t * t)) * 31);
+      if (half <= 0) continue;
+      rect(g, PAL.outline, 32 - half, y, half * 2, 1);
+      if (half > 2) rect(g, y % 8 < 1 ? PAL.creamShade : PAL.cream, 33 - half, y, half * 2 - 2, 1);
+    }
+    for (let y = 14; y < 40; y++) {
+      const half = Math.round(Math.sqrt(Math.max(0, 1 - ((39 - y) / 25) ** 2)) * 17);
+      if (half > 0) rect(g, PAL.walnutDark, 32 - half, y, half * 2, 1);
+    }
+  });
+  make(scene, TEX.iglooFront, 64, 8, (g) => {
+    box(g, 2, 0, 60, 8, PAL.creamShade);
+    rect(g, PAL.cream, 3, 1, 58, 2);
+  });
+
+  // A window perch: a sunny shelf with a cream pad.
+  make(scene, TEX.perch, 48, 14, (g) => {
+    box(g, 0, 0, 48, 8, PAL.honeyLight);
+    rect(g, PAL.cream, 3, 1, 42, 2);
+    rect(g, PAL.outline, 6, 8, 4, 6);
+    rect(g, PAL.outline, 38, 8, 4, 6);
+  });
+
+  // A scratching post: a rope-wrapped pole on a base, with a plush top.
+  make(scene, TEX.post, 24, 40, (g) => {
+    box(g, 0, 34, 24, 6, PAL.walnutDark);
+    rect(g, PAL.outline, 9, 8, 6, 26);
+    rect(g, PAL.honey, 10, 8, 4, 26);
+    for (let y = 10; y < 34; y += 4) rect(g, PAL.walnut, 10, y, 4, 1);
+    box(g, 3, 0, 18, 8, PAL.dustyPink);
+  });
+
+  // An aquarium on a stand: fish TV.
+  make(scene, TEX.aquarium, 40, 34, (g) => {
+    box(g, 2, 0, 36, 24, PAL.glassLight);
+    rect(g, PAL.glass, 3, 10, 34, 13);
+    rect(g, PAL.terracotta, 10, 12, 6, 3);
+    rect(g, PAL.terracotta, 16, 13, 2, 1);
+    rect(g, PAL.honey, 24, 17, 5, 2);
+    rect(g, PAL.sage, 33, 14, 2, 9);
+    rect(g, PAL.outline, 4, 24, 32, 3);
+    rect(g, PAL.walnut, 6, 27, 28, 7);
   });
 
   make(scene, TEX.cushion, 32, 14, (g) => {

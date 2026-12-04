@@ -165,13 +165,14 @@ describe('Kitchen', () => {
 describe('a visit through the kitchen', () => {
   it('an order is made and served, and the visitor then eats and leaves a gift', async () => {
     const { Visitor } = await import('./Visitor');
-    const { SEATS, inboundRoute } = await import('../data/cafeLayout');
+    const { inboundRoute } = await import('../data/cafeLayout');
+    const { Room } = await import('./Room');
     const { visitorKind } = await import('../data/visitors');
     const { TUNING } = await import('../tuning');
 
-    const seat = SEATS[0];
+    const seat = new Room().seats()[0];
     const kind = visitorKind('kitten');
-    const v = new Visitor(kind, seat, 'milk', TUNING.visitors, inboundRoute(seat), () => 0.5);
+    const v = new Visitor(kind, seat, 'milk', TUNING.visitors, inboundRoute(seat.approach), () => 0.5);
     v.id = 7;
     const k = new Kitchen();
 

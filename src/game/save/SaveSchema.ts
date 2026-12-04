@@ -7,8 +7,9 @@
  *   v1  cats: position, facing, energy, friendship
  *   v2  cats gain hunger and happiness; the save gains the café's bowls
  *   v3  the save gains the café's economy: fish, experience, pantry stock and bought upgrades
+ *   v4  the save gains the café's furniture: what is owned and where it stands
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** What is remembered about one cat between visits. Short-term state (comfort) is deliberately not saved. */
 export interface SavedCat {
@@ -31,6 +32,8 @@ export interface SavedWorld {
   bowls: { food: number; water: number };
   /** Fish, experience, what is on the pantry shelves and what has been bought. */
   economy: EconomyState;
+  /** The furniture the café owns and where it stands. */
+  room: RoomState;
 }
 
 export interface SaveData {
@@ -64,15 +67,18 @@ export const MIGRATIONS: Migrations = {
   },
   // v2 -> v3: the café starts with no fish or experience and a stocked pantry.
   2: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), economy: freshEconomy() } }),
+  // v3 -> v4: the café has its two tables and two cushions, in place, as it always had.
+  3: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), room: defaultRoom() } }),
 };
 
 import { freshEconomy, type EconomyState } from '../systems/Economy';
+import { defaultRoom, type RoomState } from '../systems/Room';
 
 export const emptySave = (now = Date.now()): SaveData => ({
   version: SAVE_VERSION,
   savedAt: now,
   cats: {},
-  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy() },
+  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom() },
 });
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -93,6 +99,19 @@ function parseEconomy(raw: unknown, errors: string[]): EconomyState | null {
     stock,
     upgrades: raw.upgrades.filter((u): u is string => typeof u === 'string'),
   };
+}
+
+/** Check the furniture section. Which pieces and slots are real is sorted out when the room is loaded (see Room.load). */
+function parseRoom(raw: unknown, errors: string[]): RoomState | null {
+  if (!isObject(raw) || !isObject(raw.owned) || !isObject(raw.placed)) {
+    errors.push('The save has no valid "room" section (the café\'s furniture).');
+    return null;
+  }
+  const owned: Record<string, number> = {};
+  for (const [id, n] of Object.entries(raw.owned)) if (isNum(n)) owned[id] = Math.max(0, Math.floor(n));
+  const placed: Record<string, string> = {};
+  for (const [slot, id] of Object.entries(raw.placed)) if (typeof id === 'string') placed[slot] = id;
+  return { owned, placed };
 }
 
 const CAT_NUMBERS = ['x', 'y', 'energy', 'friendship', 'hunger', 'happiness'] as const;
@@ -159,7 +178,8 @@ export function parseSave(
   if (errors.length) return { ok: false, errors };
 
   const economy = parseEconomy((data.world as Raw).economy, errors);
-  if (errors.length || !economy) return { ok: false, errors };
+  const room = parseRoom((data.world as Raw).room, errors);
+  if (errors.length || !economy || !room) return { ok: false, errors };
 
   return {
     ok: true,
@@ -167,7 +187,7 @@ export function parseSave(
       version: currentVersion,
       savedAt: data.savedAt as number,
       cats,
-      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy },
+      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy, room },
     },
     migratedFrom,
   };

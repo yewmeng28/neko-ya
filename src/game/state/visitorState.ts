@@ -1,4 +1,4 @@
-import { SEATS } from '../data/cafeLayout';
+import { room } from './roomState';
 import { TUNING } from '../tuning';
 import type { Visitor } from '../systems/Visitor';
 import { VisitorSpawner } from '../systems/VisitorSpawner';
@@ -20,7 +20,7 @@ let nextId = 1;
 /** A number for each new visitor, so the kitchen can tell whose order is whose. */
 export const nextVisitorId = (): number => nextId++;
 
-let spawner = new VisitorSpawner(TUNING.visitors, SEATS);
+let spawner = new VisitorSpawner(TUNING.visitors, () => room.seats());
 
 export const getSpawner = (): VisitorSpawner => spawner;
 
@@ -32,5 +32,5 @@ export function takenSeats(): Set<string> {
 /** An empty café with the first visitor yet to arrive (tests, and a future "reset game"). */
 export function resetVisitors(): void {
   visitors.length = 0;
-  spawner = new VisitorSpawner(TUNING.visitors, SEATS);
+  spawner = new VisitorSpawner(TUNING.visitors, () => room.seats());
 }

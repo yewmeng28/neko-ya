@@ -30,7 +30,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
   {
     id: 'stray',
     name: 'Stray',
-    likes: ['quiet'],
+    likes: ['enclosed', 'quiet'],
     orders: { chicken: 2, tuna: 1, milk: 1 },
     pace: 0.9,
     stayMs: [20000, 32000],
@@ -42,7 +42,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
   {
     id: 'kitten',
     name: 'Kitten',
-    likes: ['table', 'soft'],
+    likes: ['high', 'table'],
     orders: { milk: 3, taiyaki: 2, salmon: 1 },
     pace: 1.4,
     stayMs: [14000, 22000],
@@ -66,7 +66,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
   {
     id: 'fancy',
     name: 'Fancy cat',
-    likes: ['table'],
+    likes: ['premium', 'table'],
     orders: { salmon: 3, taiyaki: 2, tea: 1 },
     pace: 0.85,
     stayMs: [20000, 30000],
@@ -78,7 +78,7 @@ export const VISITOR_KINDS: VisitorKind[] = [
   {
     id: 'wanderer',
     name: 'Wanderer',
-    likes: ['table', 'quiet', 'soft'],
+    likes: ['sunny', 'table', 'soft'],
     orders: { tea: 2, taiyaki: 2, tuna: 1, salmon: 1, chicken: 1, milk: 1 },
     pace: 1.1,
     stayMs: [16000, 26000],

@@ -7,7 +7,8 @@ import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
-import { FOOD_BOWL, FOOD_SPOT, SEATS, TABLES, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
+import { FOOD_BOWL, FOOD_SPOT, SLOTS, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
+import { room } from '../state/roomState';
 import { getBowls, type Bowls } from '../state/worldState';
 import { economy } from '../state/economyState';
 import { VisitorCat } from '../entities/VisitorCat';
@@ -74,6 +75,9 @@ export class CafeScene extends Phaser.Scene {
   private counterImage!: Phaser.GameObjects.Image;
   /** A small label over a staff cat while she works, showing what she is making. */
   private staffLabels = new Map<string, Phaser.GameObjects.Text>();
+  /** What is drawn for the placed furniture, and which version of the room it shows. */
+  private furnitureObjects: Phaser.GameObjects.Image[] = [];
+  private renderedVersion = -1;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -93,6 +97,8 @@ export class CafeScene extends Phaser.Scene {
     this.bowlImages = [];
     this.visitorCats = [];
     this.staffLabels = new Map();
+    this.furnitureObjects = [];
+    this.renderedVersion = -1;
     resetStaff(); // nobody is at their post until the new sprites have walked there
     this.fromPlay = !!data?.fromPlay;
     this.fromKitchen = !!data?.fromKitchen;
@@ -159,6 +165,7 @@ export class CafeScene extends Phaser.Scene {
       kitchen,
       Object.fromEntries(this.cats.map((c) => [c.id, catStateFor(c.id)])),
     ).directives;
+    if (room.version !== this.renderedVersion) this.renderRoom();
     this.refreshKitchenBadge();
     const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
     for (const cat of this.cats) {
@@ -222,8 +229,9 @@ export class CafeScene extends Phaser.Scene {
   private updateVisitors(dt: number): { x: number; y: number }[] {
     const arrival = getSpawner().update(dt, visitors.length, takenSeats(), economy.level);
     if (arrival) {
-      const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat));
+      const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat.approach));
       visitor.id = nextVisitorId();
+      visitor.moodBonus = room.visitorMoodBonus; // decoration makes a visit nicer
       visitors.push({ visitor, coatId: arrival.coatId });
       this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
     }
@@ -508,17 +516,24 @@ export class CafeScene extends Phaser.Scene {
     // Rug in the middle: the cat-petting area for Phase 1.
     this.add.image(LOGICAL_WIDTH / 2, 330, TEX.rug).setDepth(3);
 
-    // Cushions by the rug, for cats who like something soft.
-    for (const seat of SEATS.filter((s) => s.tags.includes('soft'))) {
-      this.add.image(seat.x, seat.y + 4, TEX.cushion).setOrigin(0.5, 1).setDepth(seat.depth - 1);
-    }
+    // The placed furniture (tables, cushions and so on) is drawn by renderRoom, and redrawn when it changes.
+    this.renderRoom();
+  }
 
-    // Two tables with a chair either side, at which visiting cats sit (Level 1: two tables).
-    for (const { x, y } of TABLES) {
-      this.add.image(x - 34, y + 6, TEX.chair).setOrigin(0.5, 1).setDepth(y + 20);
-      this.add.image(x + 34, y + 6, TEX.chair).setOrigin(0.5, 1).setDepth(y + 20).setFlipX(true);
-      this.add.image(x, y, TEX.table).setOrigin(0.5, 1).setDepth(y + 10);
+  /** Draw every piece of placed furniture from its parts. Called when the room changes. */
+  private renderRoom(): void {
+    for (const o of this.furnitureObjects) o.destroy();
+    this.furnitureObjects = [];
+    for (const s of SLOTS) {
+      const f = room.furnitureAt(s.id);
+      if (!f) continue;
+      for (const p of f.parts) {
+        const img = this.add.image(s.x + p.dx, s.y + p.dy, p.key).setOrigin(0.5, 1).setDepth(s.y + p.depth);
+        if (p.flipX) img.setFlipX(true);
+        this.furnitureObjects.push(img);
+      }
     }
+    this.renderedVersion = room.version;
   }
 
   private drawLighting(): void {

@@ -7,6 +7,7 @@ import { heartsOf } from '../game/systems/Friendship';
 import { catDef } from '../game/data/cats';
 import { TUNING } from '../game/tuning';
 import { levelOf } from '../game/systems/Economy';
+import { defaultRoom } from '../game/systems/Room';
 import { applySave, snapshotSave } from '../game/save/Persistence';
 import { defaultPosition } from '../game/save';
 import { parseSave, type ParseResult, type SaveData } from '../game/save/SaveSchema';
@@ -18,8 +19,15 @@ export const APP_ID = 'neko-ya' as const;
 /** Cats with any friendship at all: the progress a player would be sad to lose. */
 const befriended = (d: SaveData) => Object.entries(d.cats).filter(([, c]) => c.friendship > 0);
 
-/** The café has been run a little: it has experience, or something bought. */
-const hasRunCafe = (d: SaveData) => d.world.economy.xp > 0 || d.world.economy.upgrades.length > 0;
+/** What furniture the café owns and where it stands, as one comparable line. */
+const roomLine = (d: SaveData): string =>
+  JSON.stringify([Object.entries(d.world.room.owned).sort(), Object.entries(d.world.room.placed).sort()]);
+
+/** The café has been run a little: it has experience, something bought, or furniture beyond what it began with. */
+const hasRunCafe = (d: SaveData) =>
+  d.world.economy.xp > 0 ||
+  d.world.economy.upgrades.length > 0 ||
+  roomLine(d) !== roomLine({ ...d, world: { ...d.world, room: defaultRoom() } });
 
 const heartsLine = (id: string, friendship: number): string => {
   let name = id;
@@ -45,6 +53,7 @@ export function gameSaveAdapter(): SaveAdapter<SaveData> {
         ...befriended(d).map(([id, c]) => `${id}=${c.friendship.toFixed(1)}`).sort(),
         `xp=${Math.floor(d.world.economy.xp)}`,
         `up=${[...d.world.economy.upgrades].sort().join(',')}`,
+        `room=${roomLine(d)}`,
       ].join(';'),
     summary: (d) => {
       const list = befriended(d);

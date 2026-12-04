@@ -6,6 +6,8 @@ import { getCatState, resetCatStates } from '../state/catState';
 import { getBowls, resetWorldState } from '../state/worldState';
 import { economy } from '../state/economyState';
 import { freshEconomy } from '../systems/Economy';
+import { defaultRoom } from '../systems/Room';
+import { room, resetRoom } from '../state/roomState';
 import { MOCHI_START, OBSTACLES } from '../data/cafeLayout';
 
 const DEFAULTS = () => ({ x: MOCHI_START.x, y: MOCHI_START.y });
@@ -27,7 +29,7 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 42,
       cats: { mochi: { x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, hunger: 0.68, happiness: 0.3 } },
-      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy() },
+      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy(), room: defaultRoom() },
     });
     expect(JSON.stringify(save)).not.toContain('comfort');
 
@@ -44,13 +46,41 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 1,
       cats: { mochi: { x: table.x + 5, y: table.y + 5, facing: 1 as const, energy: 0.3, friendship: 1, hunger: 0.5, happiness: 0.5 } },
-      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy() },
+      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom() },
     };
     applySave(save, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y, energy: 0.3, friendship: 1 });
     resetCatStates();
     applySave({ ...save, cats: { mochi: { ...save.cats.mochi, x: -50, y: 9999 } } }, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y });
+  });
+});
+
+describe('the furniture is saved', () => {
+  it('round-trips what is owned and where it stands, and the cats\' obstacles follow', () => {
+    mochi();
+    room.state.owned.igloo = 1;
+    room.place('S3', 'igloo');
+    room.pickUp('S1');
+    const save = snapshotSave(1);
+    expect(save.world.room).toEqual({ owned: { 'tuna-bar': 2, cushion: 2, igloo: 1 }, placed: { L1: 'tuna-bar', L2: 'tuna-bar', S2: 'cushion', S3: 'igloo' } });
+
+    resetWorldState();
+    expect(room.furnitureAt('S3')).toBeNull();
+    applySave(JSON.parse(JSON.stringify(save)), DEFAULTS);
+    expect(room.furnitureAt('S3')?.id).toBe('igloo');
+    expect(room.furnitureAt('S1')).toBeNull();
+    resetRoom();
+  });
+  it('furniture is applied before the cats, so a cat saved on a spot that is now furniture is moved off it', () => {
+    resetRoom();
+    const save = snapshotSave(1);
+    save.world.room = { owned: { igloo: 1 }, placed: { S3: 'igloo' } };
+    // the igloo's footprint covers where this cat was saved
+    save.cats.mochi = { x: 60, y: 545, facing: 1, energy: 0.5, friendship: 0, hunger: 0.3, happiness: 0.7 };
+    applySave(save, DEFAULTS);
+    expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y });
+    resetRoom();
   });
 });
 

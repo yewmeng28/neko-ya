@@ -2,6 +2,7 @@
  * State of the café itself, shared across scenes and saved with the cats (see save/). Plain data.
  */
 import { resetEconomy } from './economyState';
+import { resetRoom } from './roomState';
 
 export interface Bowls {
   /** How full each bowl is, 0 (empty) to 1 (full). Cats eat and drink from them; the player refills them for free. */
@@ -26,4 +27,5 @@ export function setBowls(b: Bowls): void {
 export function resetWorldState(): void {
   setBowls(FULL_BOWLS);
   resetEconomy();
+  resetRoom();
 }
