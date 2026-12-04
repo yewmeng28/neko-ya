@@ -1,3 +1,4 @@
+import type { Seat } from '../data/cafeLayout';
 import type { CatTraits } from '../data/cats';
 import type { AutonomyConfig } from '../tuning';
 import type { Rect } from './hit';
@@ -5,7 +6,7 @@ import { pointInRect, segmentIntersectsRect } from './geometry';
 import { activityFactor, foodDrive, NEUTRAL_HUNGER } from './Needs';
 import { TUNING, type NeedsConfig } from '../tuning';
 
-export type AutoState = 'sit' | 'walk' | 'sleep' | 'eat' | 'work';
+export type AutoState = 'sit' | 'walk' | 'sleep' | 'eat' | 'work' | 'perch';
 
 export interface AutoOutput {
   state: AutoState;
@@ -22,6 +23,10 @@ export interface AutoOutput {
   eatingFrom: 'food' | 'water' | null;
   /** Set for the single update in which he finishes a meal or a drink, so the scene can empty the bowl and feed the cat. */
   event: 'ate' | 'drank' | null;
+  /** The seat he has claimed: heading for it, or sitting on it (so nobody else takes it). */
+  seatId: string | null;
+  /** Draw him at this depth, if set (sitting on furniture, he goes in front of its back and behind its front). */
+  depth: number | null;
 }
 
 /** Where a cat stands to use a bowl, and which way he faces to reach it. */
@@ -45,6 +50,8 @@ export interface AutonomyContext {
   post?: BowlSpot | null;
   /** He is due a rest: he naps rather than wandering. */
   rest?: boolean;
+  /** Seats that are free right now (nobody on them or heading for them). He may hop onto one that suits him. */
+  seats?: Seat[];
 }
 
 /** Hungry-neutral and no bowls: a cat that behaves as he always has. */
@@ -131,7 +138,11 @@ export class Autonomy {
   private target: { x: number; y: number } | null = null;
   private lastT: number | null = null;
   /** What a walk in progress is for: a bowl, or nothing in particular. */
-  private purpose: 'food' | 'water' | null = null;
+  private purpose: 'food' | 'water' | 'seat' | null = null;
+  /** Further stops after the current target (onto a seat from its approach). */
+  private route: { x: number; y: number }[] = [];
+  private seat: Seat | null = null;
+  private perchSleeping = false;
   private spot: BowlSpot | null = null;
   /** Speed of the walk in progress: his pace, varied a little for each walk. */
   private speed = 0;
@@ -175,9 +186,12 @@ export class Autonomy {
 
     if (busy) {
       // Touched: drop everything. Wake up, stop walking or eating, stay put a moment after the touch ends.
+      // Hopping off a seat, he lands on its approach, on clear floor.
+      if (this.seat) this.hopOff();
       this.state = 'sit';
       this.target = null;
       this.purpose = null;
+      this.route = [];
       this.eatingFrom = null;
       this.until = t + this.cfg.busyGraceMs;
     } else {
@@ -195,14 +209,21 @@ export class Autonomy {
       target: this.state === 'walk' ? this.target : null,
       eatingFrom: this.state === 'eat' ? this.eatingFrom : null,
       event: this.event,
+      seatId: this.seat?.id ?? null,
+      depth: this.state === 'perch' && this.seat ? this.seat.depth : null,
     };
   }
 
   private step(t: number, dt: number, ctx: AutonomyContext): void {
+    if (ctx.post && this.state === 'perch') this.leaveSeat(); // called to work: down from the seat first
     if (ctx.post && (this.state === 'work' || this.reachable(ctx.post))) this.claimPost(ctx.post);
     else if (this.state === 'work') this.sit(t); // the post is withdrawn: back to his own business
     switch (this.state) {
       case 'work':
+        break;
+
+      case 'perch':
+        if (t >= this.until || (this.perchSleeping && this.energy >= 0.98)) this.leaveSeat();
         break;
 
       case 'sit':
@@ -223,7 +244,10 @@ export class Autonomy {
         if (dist <= stepLen) {
           this.x = target.x;
           this.y = target.y;
-          if (this.purpose && this.spot) this.startEating(t, this.purpose, this.spot);
+          const next = this.route.shift();
+          if (next) this.target = next; // on to the next stop (from a seat's approach onto the seat)
+          else if (this.purpose === 'seat' && this.seat) this.startPerch(t, this.seat);
+          else if ((this.purpose === 'food' || this.purpose === 'water') && this.spot) this.startEating(t, this.purpose, this.spot);
           else this.sit(t);
         } else {
           this.x += (dx / dist) * stepLen;
@@ -255,7 +279,14 @@ export class Autonomy {
     const food = ctx.food && this.reachable(ctx.food) ? c.eatWeight * foodDrive(ctx.hunger, this.needs) : 0;
     const water = ctx.water && this.reachable(ctx.water) ? c.drinkWeight : 0;
 
-    const choice = pickWeighted([walk, sleep, again, food, water], this.rng());
+    const pick = this.chooseSeat(ctx);
+    const seatWeight = pick ? c.seatWeight * pick.fit * (ctx.rest ? 2 : 1) : 0;
+
+    const choice = pickWeighted([walk, sleep, again, food, water, seatWeight], this.rng());
+    if (choice === 5 && pick) {
+      this.goToSeat(pick.seat);
+      return;
+    }
     if (choice === 3 && ctx.food) {
       this.goTo(ctx.food, 'food');
       return;
@@ -287,8 +318,76 @@ export class Autonomy {
     this.sit(t);
   }
 
+  /**
+   * The free seat he fancies most: the best match for what he likes, reachable in a straight walk to its approach. Any seat
+   * will do a little; one that suits him is much more tempting. Null if there is none.
+   */
+  private chooseSeat(ctx: AutonomyContext): { seat: Seat; fit: number } | null {
+    let best: { seat: Seat; fit: number; score: number } | null = null;
+    for (const seat of ctx.seats ?? []) {
+      if (!this.reachable(seat.approach)) continue;
+      const i = this.traits.seatLikes.findIndex((tag) => seat.tags.includes(tag));
+      const fit = i < 0 ? 0.12 : i === 0 ? 1 : i === 1 ? 0.7 : 0.5;
+      const score = fit + this.rng() * 0.1;
+      if (!best || score > best.score) best = { seat, fit, score };
+    }
+    return best;
+  }
+
+  /** Walk to the seat's approach, then step onto it. */
+  private goToSeat(seat: Seat): void {
+    this.speed = this.walkSpeed();
+    this.state = 'walk';
+    this.target = { x: seat.approach.x, y: seat.approach.y };
+    this.route = [{ x: seat.x, y: seat.y }];
+    this.purpose = 'seat';
+    this.seat = seat;
+    this.spot = null;
+  }
+
+  /** Settle on the seat, and doze if he is tired or sleepy, otherwise sit and watch the room. */
+  private startPerch(t: number, seat: Seat): void {
+    this.state = 'perch';
+    this.facing = seat.facing;
+    this.target = null;
+    this.purpose = null;
+    const sleepy = Math.min(0.9, 0.25 * this.traits.sleepiness + (1 - this.energy) * 0.8);
+    this.perchSleeping = this.rng() < sleepy;
+    this.until = t + this.between(this.cfg.perchMinMs, this.cfg.perchMaxMs);
+  }
+
+  /** Step down from the seat to its approach, and carry on from there. */
+  private leaveSeat(): void {
+    const seat = this.seat;
+    this.seat = null;
+    this.perchSleeping = false;
+    if (!seat) return;
+    this.state = 'walk';
+    this.target = { x: seat.approach.x, y: seat.approach.y };
+    this.route = [];
+    this.purpose = null;
+    this.speed = this.walkSpeed();
+  }
+
+  /** Jump off at once, onto the seat's approach (touched, or the seat is gone). */
+  private hopOff(): void {
+    const seat = this.seat;
+    this.seat = null;
+    this.perchSleeping = false;
+    if (seat) {
+      this.x = seat.approach.x;
+      this.y = seat.approach.y;
+    }
+  }
+
+  /** Where he should be remembered as being: on the floor beside his seat, not inside the furniture. */
+  restPosition(): { x: number; y: number } {
+    const onIt = this.state === 'perch' || (this.state === 'walk' && this.target?.x === this.seat?.x && this.target?.y === this.seat?.y);
+    return this.seat && onIt ? { x: this.seat.approach.x, y: this.seat.approach.y } : { x: this.x, y: this.y };
+  }
+
   /** A clear straight walk from where he is to the bowl's spot, around no furniture. */
-  private reachable(spot: BowlSpot): boolean {
+  private reachable(spot: { x: number; y: number }): boolean {
     const o = this.layout.obstacles;
     return !o.some((r) => pointInRect(r, spot.x, spot.y) || segmentIntersectsRect(this.x, this.y, spot.x, spot.y, r));
   }
@@ -357,11 +456,12 @@ export class Autonomy {
   private updateEnergy(dt: number): void {
     const c = this.cfg;
     const perSec =
-      this.state === 'sleep' ? c.gainSleepPerSec : this.state === 'walk' ? -c.drainWalkPerSec : this.state === 'work' ? -c.drainWorkPerSec : -c.drainSitPerSec;
+      this.state === 'sleep' || (this.state === 'perch' && this.perchSleeping) ? c.gainSleepPerSec : this.state === 'walk' ? -c.drainWalkPerSec : this.state === 'work' ? -c.drainWorkPerSec : -c.drainSitPerSec;
     this.energy = Math.min(1, Math.max(0, this.energy + (perSec * dt) / 1000));
   }
 
   private anim(): 'idle' | 'walk' | 'sleep' | 'eat' {
+    if (this.state === 'perch') return this.perchSleeping ? 'sleep' : 'idle';
     return this.state === 'walk' ? 'walk' : this.state === 'sleep' ? 'sleep' : this.state === 'eat' ? 'eat' : 'idle';
   }
 }

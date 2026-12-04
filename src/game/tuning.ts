@@ -192,6 +192,10 @@ export interface AutonomyConfig {
   drinkWeight: number;
   /** Energy drained per second while working a post (a little more than sitting, a lot less than walking). */
   drainWorkPerSec: number;
+  /** How keen a free cat is to hop onto a seat (a weight, like walk and sleep), and how long he stays (ms). */
+  seatWeight: number;
+  perchMinMs: number;
+  perchMaxMs: number;
   /** How much more likely a resting cat is to nap (see AutonomyContext.rest). */
   restSleepBoost: number;
 }
@@ -382,6 +386,9 @@ export const TUNING = {
     eatWeight: 4,
     drinkWeight: 0.3,
     drainWorkPerSec: 0.005,
+    seatWeight: 0.9,
+    perchMinMs: 14000,
+    perchMaxMs: 30000,
     restSleepBoost: 6,
   } satisfies AutonomyConfig,
   staff: {
