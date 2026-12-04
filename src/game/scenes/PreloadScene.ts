@@ -3,6 +3,7 @@ import { generatePlaceholderTextures } from '../art/placeholders';
 import { buildCatAtlas } from '../art/atlas';
 import { CAT_ANIMS } from '../art/cats/template';
 import { CATS } from '../data/cats';
+import { COATS, coatCatId } from '../data/visitors';
 
 /**
  * Loads assets. Until real art exists, textures are drawn in code by
@@ -18,6 +19,8 @@ export class PreloadScene extends Phaser.Scene {
     generatePlaceholderTextures(this);
     // One atlas per cat: the shared frame template painted in that cat's colours.
     for (const cat of CATS) buildCatAtlas(this, cat.id, cat.fur, CAT_ANIMS);
+    // Visiting cats wear one of a handful of coats; each coat is built once and shared.
+    for (const coat of COATS) buildCatAtlas(this, coatCatId(coat.id), coat.fur, CAT_ANIMS);
     this.scene.start('MainMenu');
   }
 }

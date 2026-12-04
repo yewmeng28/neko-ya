@@ -7,8 +7,11 @@ import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
-import { FOOD_BOWL, FOOD_SPOT, TABLES, WATER_BOWL, WATER_SPOT } from '../data/cafeLayout';
-import { getBowls, type Bowls } from '../state/worldState';
+import { FOOD_BOWL, FOOD_SPOT, SEATS, TABLES, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
+import { addFish, getBowls, getFish, type Bowls } from '../state/worldState';
+import { VisitorCat } from '../entities/VisitorCat';
+import { Visitor } from '../systems/Visitor';
+import { getSpawner, takenSeats, visitors } from '../state/visitorState';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
 import type { AutonomyContext } from '../systems/Autonomy';
 import { audio } from '../audio/audio';
@@ -51,6 +54,9 @@ export class CafeScene extends Phaser.Scene {
 
   /** Every cat in the café, each with his own sprite and his own wandering brain. */
   private cats: { id: string; sprite: CatSprite; ai: CatAutonomy }[] = [];
+  /** The visiting cats' sprites; their visits themselves live in state/visitorState.ts so they survive a trip to the play screen. */
+  private visitorCats: VisitorCat[] = [];
+  private fishText!: Phaser.GameObjects.Text;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -66,6 +72,7 @@ export class CafeScene extends Phaser.Scene {
     // the last visit, and the update loop calls into them every frame (which froze the café after the play screen).
     this.cats = [];
     this.bowlImages = [];
+    this.visitorCats = [];
     this.fromPlay = !!data?.fromPlay;
     this.returnCatId = data?.catId ?? CATS[0].id;
     this.transitioning = false;
@@ -83,7 +90,9 @@ export class CafeScene extends Phaser.Scene {
     this.drawFurniture();
     this.drawBowls();
     this.drawCats();
+    this.drawVisitors();
     this.drawLighting();
+    this.drawHud();
     this.setupInput();
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
@@ -119,13 +128,14 @@ export class CafeScene extends Phaser.Scene {
     const dt = Math.min(delta, MAX_FRAME_MS);
     const bowls = getBowls();
     const needs = TUNING.needs;
+    const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
     for (const cat of this.cats) {
       const st = catStateFor(cat.id);
       Object.assign(st, tickNeeds(st, dt, needs)); // hungrier, a little less happy: only while the game is being played
 
       // What he can see: how hungry he is, and which bowls have something in them.
       const ctx: AutonomyContext = {
-        others: this.cats.filter((o) => o !== cat).flatMap((o) => o.ai.occupies()), // keep clear of the other cats
+        others: [...this.cats.filter((o) => o !== cat).flatMap((o) => o.ai.occupies()), ...visitorSpots], // keep clear of the other cats
         hunger: st.hunger,
         food: bowls.food > BOWL_EMPTY ? FOOD_SPOT : null,
         water: bowls.water > BOWL_EMPTY ? WATER_SPOT : null,
@@ -144,6 +154,68 @@ export class CafeScene extends Phaser.Scene {
     this.refreshBowls();
     this.selection.update();
     this.debug?.update();
+  }
+
+  /** Bring back the visitors who are already in the café (e.g. after the play screen). */
+  private drawVisitors(): void {
+    for (const v of visitors) this.visitorCats.push(new VisitorCat(this, v.visitor, v.coatId));
+  }
+
+  /**
+   * Let visitors arrive, move the ones who are here, and react to what they do. Returns where they are, so residents
+   * keep clear of them. `dt` is 0 while the camera is moving, so visits pause with the rest of the café.
+   */
+  private updateVisitors(dt: number): { x: number; y: number }[] {
+    const arrival = getSpawner().update(dt, visitors.length, takenSeats());
+    if (arrival) {
+      const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat));
+      visitors.push({ visitor, coatId: arrival.coatId });
+      this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
+    }
+    for (const vc of [...this.visitorCats]) {
+      const out = vc.update(dt);
+      if (out.event === 'ordered') audio.chirp();
+      if (out.event === 'gift' && out.gift > 0) this.giveGift(vc, out.gift);
+      if (out.state === 'gone') {
+        vc.destroy();
+        this.visitorCats.splice(this.visitorCats.indexOf(vc), 1);
+        visitors.splice(visitors.findIndex((v) => v.visitor === vc.visitor), 1);
+      }
+    }
+    return this.visitorCats.map((vc) => ({ x: vc.sprite.x, y: vc.sprite.y }));
+  }
+
+  /** A visitor leaves a gift of fish on their seat. */
+  private giveGift(vc: VisitorCat, fish: number): void {
+    addFish(fish);
+    this.refreshHud();
+    const label = this.add
+      .text(vc.sprite.x, vc.sprite.y - 40, `+${fish} fish`, { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 3 })
+      .setOrigin(0.5)
+      .setDepth(900);
+    this.tweens.add({ targets: label, y: label.y - 24, alpha: 0, duration: 1400, onComplete: () => label.destroy() });
+  }
+
+  /** Serve a waiting visitor the dish they ordered. (Until the kitchen exists in Phase 4 it simply comes from the pantry.) */
+  private serveVisitor(vc: VisitorCat): void {
+    if (!vc.visitor.isWaiting) {
+      vc.say(vc.visitor.kind.lines.arrive);
+      return;
+    }
+    vc.visitor.serve(vc.visitor.order);
+    audio.eat();
+  }
+
+  private drawHud(): void {
+    this.fishText = this.add
+      .text(LOGICAL_WIDTH - 10, 8, '', { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 3 })
+      .setOrigin(1, 0)
+      .setDepth(1100);
+    this.refreshHud();
+  }
+
+  private refreshHud(): void {
+    this.fishText.setText(`fish ${getFish()}`);
   }
 
   /** Every cat starts where his definition says (or where he was when we last left), then wanders, naps and blinks on his own. */
@@ -208,7 +280,15 @@ export class CafeScene extends Phaser.Scene {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.transitioning) return;
-      const cat = over.find((o): o is CatSprite => o instanceof CatSprite);
+      const cats = over.filter((o): o is CatSprite => o instanceof CatSprite);
+      // A visiting cat is served; one of the residents opens the play screen.
+      const visitor = cats.find((c) => c.getData('visitor'));
+      if (visitor) {
+        const vc = this.visitorCats.find((v) => v.sprite === visitor);
+        if (vc) this.serveVisitor(vc);
+        return;
+      }
+      const cat = cats[0];
       if (cat) {
         this.openPlay(cat);
         return;
@@ -275,7 +355,12 @@ export class CafeScene extends Phaser.Scene {
     // Rug in the middle: the cat-petting area for Phase 1.
     this.add.image(LOGICAL_WIDTH / 2, 330, TEX.rug).setDepth(3);
 
-    // Two customer tables with chairs (Level 1: two tables).
+    // Cushions by the rug, for cats who like something soft.
+    for (const seat of SEATS.filter((s) => s.tags.includes('soft'))) {
+      this.add.image(seat.x, seat.y + 4, TEX.cushion).setOrigin(0.5, 1).setDepth(seat.depth - 1);
+    }
+
+    // Two tables with a chair either side, at which visiting cats sit (Level 1: two tables).
     for (const { x, y } of TABLES) {
       this.add.image(x - 34, y + 6, TEX.chair).setOrigin(0.5, 1).setDepth(y + 20);
       this.add.image(x + 34, y + 6, TEX.chair).setOrigin(0.5, 1).setDepth(y + 20).setFlipX(true);

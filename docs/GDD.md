@@ -13,7 +13,7 @@
 
 > **Revision, 2026-12-04: the concept is now a café *for cats*.** The guests are cats, and every dish, drink, seat and upgrade is made for them. The resident cats (Mochi, Yuki and Kuro to begin with) are the café's friends *and its staff*. Sections 1, 4, 5, 8, 9, 10, 11, 12, 14 and 16 were rewritten for this; the rest of the document is unchanged. Earlier drafts had human customers; none of that was built.
 >
-> **Status:** Phases 0 and 1 are implemented; Phase 2 is mostly implemented (see the status notes in section 14).
+> **Status:** Phases 0 and 1 are implemented; Phase 2 is mostly implemented, and Phase 3 (visiting cats) is under way (see the status notes in section 14).
 
 ---
 
@@ -1109,6 +1109,8 @@ Acceptance criteria:
 - Cats can eat, sleep, play and interact with furniture.
 
 ## Phase 3 — Café environment and visiting cats
+
+**Status: first slice implemented** (awaiting real-phone tuning): visitors arrive at random (a handful of kinds in several coats), walk up the aisle to a seat that suits them (soft cushions, quiet corners, table chairs), settle, order with a thought bubble, wait without ever becoming impatient (they watch the room or doze), and are served with a tap. They eat, linger, leave a gift of fish and walk out. Satisfaction is seat × dish × a gentle waiting mood. Not yet: petting visitors, the kitchen (a tap serves the dish straight from the pantry), saving fish, and visitor-to-visitor company. Code: `systems/Visitor.ts`, `systems/VisitorSpawner.ts`, `data/visitors.ts`, `data/menu.ts`.
 
 Implement:
 - Visitor spawning.

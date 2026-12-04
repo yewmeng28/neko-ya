@@ -1,0 +1,32 @@
+import { SEATS } from '../data/cafeLayout';
+import { TUNING } from '../tuning';
+import { Visitor } from '../systems/Visitor';
+import { VisitorSpawner } from '../systems/VisitorSpawner';
+
+/**
+ * The visiting cats currently in the café, kept outside any scene (like the residents' state) so a visit carries on
+ * across the trip into the play screen and back. Plain data and pure logic, no sprites. Not saved: a visit is a few
+ * minutes long, and the café starts empty when the game is opened.
+ */
+export interface ActiveVisitor {
+  visitor: Visitor;
+  /** Which coat they wear (see data/visitors.ts). */
+  coatId: string;
+}
+
+export const visitors: ActiveVisitor[] = [];
+
+let spawner = new VisitorSpawner(TUNING.visitors, SEATS);
+
+export const getSpawner = (): VisitorSpawner => spawner;
+
+/** Seats somebody is using, or on their way to. */
+export function takenSeats(): Set<string> {
+  return new Set(visitors.map((v) => v.visitor.seat.id));
+}
+
+/** An empty café with the first visitor yet to arrive (tests, and a future "reset game"). */
+export function resetVisitors(): void {
+  visitors.length = 0;
+  spawner = new VisitorSpawner(TUNING.visitors, SEATS);
+}
