@@ -13,6 +13,10 @@ import { VisitorCat } from '../entities/VisitorCat';
 import { Visitor } from '../systems/Visitor';
 import { getSpawner, nextVisitorId, takenSeats, visitors } from '../state/visitorState';
 import { kitchen } from '../state/kitchenState';
+import { resetStaff, staff } from '../state/staffState';
+import { jobProgress } from '../systems/Kitchen';
+import { staffRole } from '../data/staff';
+import { menuItem } from '../data/menu';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
 import type { AutonomyContext } from '../systems/Autonomy';
 import { audio } from '../audio/audio';
@@ -64,6 +68,8 @@ export class CafeScene extends Phaser.Scene {
   private visitorCats: VisitorCat[] = [];
   private fishText!: Phaser.GameObjects.Text;
   private counterImage!: Phaser.GameObjects.Image;
+  /** A small label over a staff cat while she works, showing what she is making. */
+  private staffLabels = new Map<string, Phaser.GameObjects.Text>();
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -82,6 +88,8 @@ export class CafeScene extends Phaser.Scene {
     this.cats = [];
     this.bowlImages = [];
     this.visitorCats = [];
+    this.staffLabels = new Map();
+    resetStaff(); // nobody is at their post until the new sprites have walked there
     this.fromPlay = !!data?.fromPlay;
     this.fromKitchen = !!data?.fromKitchen;
     this.returnCatId = data?.catId ?? CATS[0].id;
@@ -96,6 +104,7 @@ export class CafeScene extends Phaser.Scene {
     cam.setZoom(1);
     cam.setScroll(0, 0);
 
+    this.applyDevHearts();
     this.drawRoom();
     this.drawFurniture();
     this.drawBowls();
@@ -138,6 +147,14 @@ export class CafeScene extends Phaser.Scene {
     const dt = Math.min(delta, MAX_FRAME_MS);
     const bowls = getBowls();
     const needs = TUNING.needs;
+    // The kitchen's own clock (dishes the staff are making finish in the café too) and who is on duty.
+    for (const e of kitchen.update(this.transitioning ? 0 : dt)) {
+      if (e.type === 'ready') audio.chirp();
+    }
+    const directives = staff.update(
+      kitchen,
+      Object.fromEntries(this.cats.map((c) => [c.id, catStateFor(c.id)])),
+    ).directives;
     this.refreshKitchenBadge();
     const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
     for (const cat of this.cats) {
@@ -150,8 +167,11 @@ export class CafeScene extends Phaser.Scene {
         hunger: st.hunger,
         food: bowls.food > BOWL_EMPTY ? FOOD_SPOT : null,
         water: bowls.water > BOWL_EMPTY ? WATER_SPOT : null,
+        post: directives[cat.id]?.atPost ? staffRole(cat.id)?.post : null,
+        rest: directives[cat.id]?.rest,
       };
       const result = cat.ai.update(time, this.transitioning, ctx);
+      staff.setAtPost(cat.id, cat.ai.isWorking());
       if (result.startedEating) audio.eat();
       if (result.event === 'ate') {
         Object.assign(st, afterMeal(st, needs));
@@ -163,8 +183,23 @@ export class CafeScene extends Phaser.Scene {
       this.saveCatState(cat); // keep the shared state current, so autosave never writes a stale position
     }
     this.refreshBowls();
+    this.refreshStaffLabels();
     this.selection.update();
     this.debug?.update();
+  }
+
+  /**
+   * Dev only: `/?hearts=3` gives every cat at least that many hearts, so staff can be tried without first petting a shy
+   * cat for minutes. Stripped from production builds.
+   */
+  private applyDevHearts(): void {
+    if (!import.meta.env.DEV) return;
+    const hearts = Number(new URLSearchParams(location.search).get('hearts'));
+    if (!Number.isFinite(hearts) || hearts <= 0) return;
+    for (const def of CATS) {
+      const st = catStateFor(def.id);
+      st.friendship = Math.max(st.friendship, hearts * TUNING.friendship.pointsPerHeart);
+    }
   }
 
   /** Bring back the visitors who are already in the café (e.g. after the play screen). */
@@ -209,6 +244,29 @@ export class CafeScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(900);
     this.tweens.add({ targets: label, y: label.y - 24, alpha: 0, duration: 1400, onComplete: () => label.destroy() });
+  }
+
+  /** While a staff cat makes a dish, a small label above her says what. */
+  private refreshStaffLabels(): void {
+    for (const cat of this.cats) {
+      const role = staffRole(cat.id);
+      if (!role) continue;
+      const job = Object.values(kitchen.jobs).find((j) => j?.staff?.catId === cat.id);
+      let label = this.staffLabels.get(cat.id);
+      if (!job) {
+        label?.setVisible(false);
+        continue;
+      }
+      if (!label) {
+        label = this.add
+          .text(0, 0, '', { fontFamily: 'monospace', fontSize: '10px', color: '#f6ead3', stroke: '#3b2a20', strokeThickness: 3 })
+          .setOrigin(0.5)
+          .setDepth(900);
+        this.staffLabels.set(cat.id, label);
+      }
+      const dish = menuItem(kitchen.ticket(job.ticketId)?.item ?? 'milk').name;
+      label.setVisible(true).setText(`${dish} ${Math.round(jobProgress(job) * 100)}%`).setPosition(cat.sprite.x, cat.sprite.y - 70);
+    }
   }
 
   /** Serve a waiting visitor their dish, if it is ready on the serving shelf; otherwise remind the player it is in the kitchen. */

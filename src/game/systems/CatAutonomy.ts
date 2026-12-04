@@ -52,7 +52,7 @@ export class CatAutonomy {
       this.playing = ''; // when petting ends, re-issue whatever he should be doing
       return result;
     }
-    if (out.state === 'walk' || out.state === 'eat') this.cat.setFacing(out.facing);
+    if (out.state === 'walk' || out.state === 'eat' || out.state === 'work') this.cat.setFacing(out.facing);
     if (out.anim !== this.playing) {
       this.playing = out.anim;
       this.cat.playAnim(out.anim);
@@ -60,6 +60,11 @@ export class CatAutonomy {
     // A brisk cat's legs go faster, an unhurried one's slower, in step with how fast he is actually travelling.
     this.cat.anims.timeScale = out.anim === 'walk' ? Math.min(2, Math.max(0.6, out.speed / TUNING.autonomy.walkSpeed)) : 1;
     return result;
+  }
+
+  /** Is he standing at his post, working? */
+  isWorking(): boolean {
+    return this.last.state === 'work';
   }
 
   /** Where he is and where he is heading: other cats keep clear of both when choosing where to go. */

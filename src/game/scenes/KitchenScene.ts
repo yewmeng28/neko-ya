@@ -7,7 +7,12 @@ import { menuItem } from '../data/menu';
 import { STATIONS, type StationId } from '../data/recipes';
 import { coatCatId } from '../data/visitors';
 import { kitchen } from '../state/kitchenState';
-import type { KitchenEvent } from '../systems/Kitchen';
+import { staff } from '../state/staffState';
+import { catStateFor } from '../state/catState';
+import { catDef } from '../data/cats';
+import { STAFF } from '../data/staff';
+import { dutyLabel } from '../systems/Staff';
+import { jobProgress, type KitchenEvent } from '../systems/Kitchen';
 import type { Sound } from '../data/recipes';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -32,6 +37,8 @@ interface StationView {
   box: Phaser.GameObjects.Rectangle;
   plate: Phaser.GameObjects.Ellipse;
   title: Phaser.GameObjects.Text;
+  /** The cat making this dish, when a staff cat is (hidden otherwise). */
+  worker: Phaser.GameObjects.Image;
   prompt: Phaser.GameObjects.Text;
   dish: Phaser.GameObjects.Text;
   barBack: Phaser.GameObjects.Rectangle;
@@ -53,6 +60,7 @@ export class KitchenScene extends Phaser.Scene {
   private stations!: StationView[];
   private message!: Phaser.GameObjects.Text;
   private emptyHint!: Phaser.GameObjects.Text;
+  private staffLine!: Phaser.GameObjects.Text;
   private leaving = false;
 
   init(): void {
@@ -75,11 +83,15 @@ export class KitchenScene extends Phaser.Scene {
     text(this, 24, 458, 'SERVING SHELF', 11, PAL.creamShade).setOrigin(0, 0.5);
     this.message = text(this, LOGICAL_WIDTH / 2, 566, '', 12, PAL.lampGlow).setDepth(5);
     this.emptyHint = text(this, LOGICAL_WIDTH / 2, 79, 'No orders yet.\nCats order once they sit down.', 11, PAL.creamShade).setAlign('center');
+    this.staffLine = text(this, 226, 604, '', 10, PAL.creamShade).setWordWrapWidth(240).setAlign('center');
     this.drawBackButton();
   }
 
   update(_time: number, delta: number): void {
-    const events = kitchen.update(Math.min(delta, MAX_FRAME_MS));
+    const dt = Math.min(delta, MAX_FRAME_MS);
+    // Staff keep working while the player is in here: a barista who is at her post takes up orders and makes them.
+    staff.update(kitchen, Object.fromEntries(STAFF.map((r) => [r.catId, catStateFor(r.catId)])));
+    const events = kitchen.update(dt);
     for (const e of events) this.onReady(e);
     this.refresh();
   }
@@ -116,7 +128,8 @@ export class KitchenScene extends Phaser.Scene {
     const prompt = text(this, x + w / 2, y + 104, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center');
     const barBack = this.add.rectangle(x + 12, y + h - 12, w - 24, 6, PAL.outline).setOrigin(0, 0.5);
     const bar = this.add.rectangle(x + 12, y + h - 12, 0, 6, PAL.sage).setOrigin(0, 0.5);
-    return { id, box, plate, title, prompt, dish, barBack, bar };
+    const worker = this.add.image(x + 28, y + 64, atlasKey('yuki'), 'idle_0').setVisible(false);
+    return { id, box, plate, title, worker, prompt, dish, barBack, bar };
   }
 
   private drawBackButton(): void {
@@ -155,16 +168,27 @@ export class KitchenScene extends Phaser.Scene {
       }
     });
 
+    this.staffLine.setText(STAFF.map((r) => dutyLabel(r, staff.duty(r.catId))).join('\n'));
+
     for (const s of this.stations) {
       const job = kitchen.jobs[s.id];
       const next = kitchen.nextFor(s.id);
       const station = STATIONS.find((x) => x.id === s.id)!;
+      s.worker.setVisible(!!job?.staff);
       if (job) {
         s.dish.setText(menuItem(kitchen.ticket(job.ticketId)!.item).name);
-        s.prompt.setText(job.prep.prompt);
-        s.prompt.setColor(css(job.prep.wantsTap ? PAL.terracotta : PAL.outline));
-        s.bar.width = (s.barBack.width - 0) * job.prep.progress;
-        s.box.setFillStyle(job.prep.wantsTap ? PAL.honeyLight : PAL.honey);
+        const w = job.staff;
+        if (w) {
+          s.worker.setTexture(atlasKey(w.catId), 'idle_0');
+          s.prompt.setText(`${catDef(w.catId).name} is making it...`);
+          s.prompt.setColor(css(PAL.outline));
+          s.box.setFillStyle(PAL.honey);
+        } else {
+          s.prompt.setText(job.prep.prompt);
+          s.prompt.setColor(css(job.prep.wantsTap ? PAL.terracotta : PAL.outline));
+          s.box.setFillStyle(job.prep.wantsTap ? PAL.honeyLight : PAL.honey);
+        }
+        s.bar.width = s.barBack.width * jobProgress(job);
       } else {
         s.dish.setText('');
         s.prompt.setText(next ? `Tap to start ${menuItem(next.item).name}` : station.idle);
@@ -203,6 +227,10 @@ export class KitchenScene extends Phaser.Scene {
 
   private onStationTap(id: StationId): void {
     const view = this.stations.find((s) => s.id === id)!;
+    if (kitchen.jobs[id]?.staff) {
+      this.say(`${catDef(kitchen.jobs[id]!.staff!.catId).name} is on it.`);
+      return;
+    }
     if (!kitchen.jobs[id]) {
       const next = kitchen.nextFor(id);
       if (next) kitchen.start(next.id);
