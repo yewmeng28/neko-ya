@@ -193,6 +193,31 @@ export interface AutonomyConfig {
 }
 
 /**
+ * Visiting cats (see Visitor and VisitorSpawner). Times in ms, speeds in canvas px/s. Waiting never costs anything:
+ * a long wait only dulls the mood a little (down to `waitFloor`), and nobody leaves before being served.
+ */
+export interface VisitorConfig {
+  walkSpeed: number;
+  /** Time spent settling on the seat before the order bubble appears. */
+  settleMs: number;
+  /** While waiting, a visitor alternates between watching the room and dozing, for this long each time (min, max). */
+  watchMs: [number, number];
+  dozeMs: [number, number];
+  /** How long a meal takes, then how long they linger content before leaving (taken from the kind's stayMs). */
+  eatMs: number;
+  /** Satisfaction parts, each 0..1: how well the seat fits (best liked, second liked, anything else) and how right the dish is. */
+  seatFit: [number, number, number];
+  wrongDishFit: number;
+  /** The mood from waiting falls from 1 towards `waitFloor` over `waitDullMs`. */
+  waitDullMs: number;
+  waitFloor: number;
+  /** Visiting cats arrive at random: the first after `firstMs`, then every so often, never more than `maxVisitors` at once. */
+  firstMs: number;
+  gapMs: [number, number];
+  maxVisitors: number;
+}
+
+/**
  * Feel constants in one place. Interaction feel can only be judged on a real phone,
  * so everything worth adjusting lives here rather than being buried in code.
  */
@@ -321,4 +346,18 @@ export const TUNING = {
     eatWeight: 4,
     drinkWeight: 0.3,
   } satisfies AutonomyConfig,
+  visitors: {
+    walkSpeed: 34,
+    settleMs: 1500,
+    watchMs: [5000, 9000],
+    dozeMs: [7000, 12000],
+    eatMs: 5000,
+    seatFit: [1, 0.85, 0.7],
+    wrongDishFit: 0.6,
+    waitDullMs: 90000,
+    waitFloor: 0.7,
+    firstMs: 4000,
+    gapMs: [12000, 24000],
+    maxVisitors: 3,
+  } satisfies VisitorConfig,
 } as const;

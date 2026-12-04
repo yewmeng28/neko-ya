@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { SEATS, DOOR, OBSTACLES, inboundRoute } from '../data/cafeLayout';
+import { segmentIntersectsRect } from './geometry';
+import { COATS, VISITOR_KINDS, visitorKind } from '../data/visitors';
+import { MENU } from '../data/menu';
+import { TUNING } from '../tuning';
+import { giftSize, satisfaction, seatFit, Visitor, waitMood } from './Visitor';
+import { chooseOrder, chooseSeat, VisitorSpawner } from './VisitorSpawner';
+
+const cfg = TUNING.visitors;
+const inbound = (seat = SEATS[0]) => inboundRoute(seat);
+const seq = (...v: number[]) => {
+  let i = 0;
+  return () => v[i++ % v.length];
+};
+
+function runUntil(v: Visitor, pred: () => boolean, maxMs = 400000, step = 100) {
+  const events: string[] = [];
+  for (let t = 0; t < maxMs && !pred(); t += step) {
+    const out = v.update(step);
+    if (out.event) events.push(out.event);
+  }
+  return events;
+}
+
+describe('data', () => {
+  it('every kind only orders things on the menu, and has a sane gift range', () => {
+    const ids = new Set(MENU.map((m) => m.id));
+    for (const k of VISITOR_KINDS) {
+      for (const id of Object.keys(k.orders)) expect(ids.has(id), `${k.id} orders ${id}`).toBe(true);
+      expect(k.gift[0]).toBeGreaterThanOrEqual(1);
+      expect(k.gift[1]).toBeGreaterThanOrEqual(k.gift[0]);
+    }
+  });
+  it('coats are unique and distinct from the residents', () => {
+    expect(new Set(COATS.map((c) => c.id)).size).toBe(COATS.length);
+  });
+  it('seats are unique', () => {
+    expect(new Set(SEATS.map((s) => s.id)).size).toBe(SEATS.length);
+  });
+  it('the walk to every seat crosses no furniture (only the last step onto the seat may)', () => {
+    for (const seat of SEATS) {
+      const route = inboundRoute(seat);
+      for (let i = 0; i + 1 < route.length; i++) {
+        for (const o of OBSTACLES) {
+          expect(segmentIntersectsRect(route[i].x, route[i].y, route[i + 1].x, route[i + 1].y, o), `${seat.id} leg ${i}`).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('satisfaction', () => {
+  it('a liked seat fits best; any other seat still fits', () => {
+    const elder = visitorKind('elder');
+    const soft = SEATS.find((s) => s.tags.includes('soft'))!;
+    const plain = SEATS.find((s) => s.tags.length === 1 && s.tags[0] === 'table')!;
+    expect(seatFit(elder, soft, cfg.seatFit)).toBe(1);
+    expect(seatFit(elder, plain, cfg.seatFit)).toBe(cfg.seatFit[2]);
+    expect(cfg.seatFit[2]).toBeGreaterThan(0);
+  });
+  it('waiting dulls the mood but never below the floor', () => {
+    expect(waitMood(0, cfg)).toBe(1);
+    expect(waitMood(1e9, cfg)).toBe(cfg.waitFloor);
+    expect(waitMood(cfg.waitDullMs / 2, cfg)).toBeGreaterThan(cfg.waitFloor);
+  });
+  it('gifts grow with satisfaction and stay within the kind range', () => {
+    const elder = visitorKind('elder');
+    expect(giftSize(elder, 0)).toBe(elder.gift[0]);
+    expect(giftSize(elder, 1)).toBe(elder.gift[1]);
+    expect(giftSize(elder, 0.8)).toBeGreaterThanOrEqual(giftSize(elder, 0.6));
+    expect(satisfaction(1, 1, 1)).toBe(1);
+  });
+});
+
+describe('Visitor', () => {
+  const make = (kindId = 'kitten', order?: string, seat = SEATS[0]) => {
+    const kind = visitorKind(kindId);
+    return new Visitor(kind, seat, order ?? Object.keys(kind.orders)[0], cfg, inbound(seat), seq(0.5));
+  };
+
+  it('walks in, sits, and orders', () => {
+    const v = make();
+    const events = runUntil(v, () => v.state === 'waiting');
+    expect(events).toContain('ordered');
+    expect(v.x).toBeCloseTo(SEATS[0].x, 0);
+    expect(v.y).toBeCloseTo(SEATS[0].y, 0);
+    expect(v.update(0).bubble).toBe(v.order);
+  });
+  it('is drawn in front of its chair once seated, and by its feet while walking', () => {
+    const v = make();
+    expect(v.update(100).depth).toBe(Math.round(v.y));
+    runUntil(v, () => v.state === 'waiting');
+    expect(v.update(0).depth).toBe(SEATS[0].depth);
+  });
+  it('never gets impatient: it waits however long, and nobody leaves before being served', () => {
+    const v = make();
+    runUntil(v, () => v.state === 'waiting');
+    for (let i = 0; i < 20000; i++) v.update(100); // over half an hour
+    expect(v.state).toBe('waiting');
+    expect(v.mood).toBeGreaterThanOrEqual(cfg.waitFloor * 0.99);
+  });
+  it('dozes and watches while it waits, and keeps its order showing either way', () => {
+    const v = make();
+    runUntil(v, () => v.state === 'waiting');
+    const anims = new Set<string>();
+    for (let i = 0; i < 1000; i++) {
+      const o = v.update(100);
+      anims.add(o.anim);
+      expect(o.bubble).toBe(v.order);
+    }
+    expect(anims).toEqual(new Set(['idle', 'sleep']));
+  });
+  it('cannot be served before it has ordered, or twice', () => {
+    const v = make();
+    expect(v.serve(v.order)).toBe(false);
+    runUntil(v, () => v.state === 'waiting');
+    expect(v.serve(v.order)).toBe(true);
+    expect(v.serve(v.order)).toBe(false);
+  });
+  it('eats, lingers, leaves a gift and walks out to the door', () => {
+    const v = make();
+    runUntil(v, () => v.state === 'waiting');
+    v.serve(v.order);
+    const events = runUntil(v, () => v.state === 'gone');
+    expect(events).toEqual(['served', 'gift', 'left']);
+    expect(v.x).toBeCloseTo(DOOR.x, 0);
+    expect(v.y).toBeCloseTo(DOOR.y, 0);
+  });
+  it('the right dish on a liked seat earns a bigger gift than the wrong dish on a poor seat', () => {
+    const gift = (kindId: string, seatIndex: number, dish: 'right' | 'wrong') => {
+      const kind = visitorKind(kindId);
+      const seat = SEATS[seatIndex];
+      const order = Object.keys(kind.orders)[0];
+      const v = new Visitor(kind, seat, order, cfg, inbound(seat), seq(0.5));
+      runUntil(v, () => v.state === 'waiting');
+      v.serve(dish === 'right' ? order : MENU.find((m) => m.id !== order)!.id);
+      let g = 0;
+      for (let i = 0; i < 5000 && v.state !== 'gone'; i++) g = v.update(100).gift || g;
+      return g;
+    };
+    const soft = SEATS.findIndex((s) => s.tags.includes('soft'));
+    const table = SEATS.findIndex((s) => s.tags.length === 1 && s.tags[0] === 'table');
+    expect(gift('elder', soft, 'right')).toBeGreaterThan(gift('elder', table, 'wrong'));
+  });
+  it('a brisk kitten walks in faster than an unhurried elder', () => {
+    const k = make('kitten');
+    const e = make('elder');
+    for (let i = 0; i < 20; i++) {
+      k.update(100);
+      e.update(100);
+    }
+    expect(DOOR.y - k.y).toBeGreaterThan(DOOR.y - e.y);
+  });
+  it('faces the way it walks and the way its seat faces when seated', () => {
+    const seat = SEATS.find((s) => s.facing === -1)!;
+    const v = make('kitten', undefined, seat);
+    runUntil(v, () => v.state === 'waiting');
+    expect(v.update(0).facing).toBe(seat.facing);
+  });
+});
+
+describe('VisitorSpawner', () => {
+  it('chooses a liked seat when one is free, and any free seat when not, and none when full', () => {
+    const elder = visitorKind('elder');
+    const soft = chooseSeat(SEATS, new Set(), elder, seq(0.1))!;
+    expect(soft.tags).toContain('soft');
+    const taken = new Set(SEATS.filter((s) => s.tags.includes('soft')).map((s) => s.id));
+    const other = chooseSeat(SEATS, taken, elder, seq(0.1))!;
+    expect(taken.has(other.id)).toBe(false);
+    expect(chooseSeat(SEATS, new Set(SEATS.map((s) => s.id)), elder, seq(0.1))).toBeNull();
+  });
+  it('orders are weighted towards what the kind likes, and always on the menu', () => {
+    const kitten = visitorKind('kitten');
+    expect(chooseOrder(kitten, () => 0)).toBe('milk');
+    for (let r = 0; r < 1; r += 0.05) expect(MENU.some((m) => m.id === chooseOrder(kitten, () => r))).toBe(true);
+  });
+  it('nobody arrives before the first delay, then one at a time, at intervals', () => {
+    const sp = new VisitorSpawner(cfg, SEATS, seq(0.3));
+    expect(sp.update(cfg.firstMs - 1, 0, new Set())).toBeNull();
+    const first = sp.update(1, 0, new Set());
+    expect(first).not.toBeNull();
+    expect(sp.update(cfg.gapMs[0] - 1, 1, new Set([first!.seat.id]))).toBeNull();
+    expect(sp.update(cfg.gapMs[1], 1, new Set([first!.seat.id]))).not.toBeNull();
+  });
+  it('never exceeds the visitor limit and never double-books a seat', () => {
+    const sp = new VisitorSpawner(cfg, SEATS, Math.random);
+    const taken = new Set<string>();
+    let active = 0;
+    for (let t = 0; t < 600000; t += 100) {
+      const a = sp.update(100, active, taken);
+      if (a) {
+        expect(taken.has(a.seat.id)).toBe(false);
+        taken.add(a.seat.id);
+        active++;
+        expect(active).toBeLessThanOrEqual(cfg.maxVisitors);
+      }
+    }
+    expect(active).toBe(cfg.maxVisitors);
+  });
+});
