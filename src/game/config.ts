@@ -4,6 +4,7 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { MainMenuScene } from './scenes/MainMenuScene';
 import { CafeScene } from './scenes/CafeScene';
 import { PlayScene } from './scenes/PlayScene';
+import { KitchenScene } from './scenes/KitchenScene';
 import { PosesScene } from './scenes/PosesScene';
 
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './constants';
@@ -31,6 +32,6 @@ export function createGameConfig(parent: string): Phaser.Types.Core.GameConfig {
       touch: { capture: true },
     },
     // PosesScene is a dev tool (/?scene=Poses); excluded from production builds.
-    scene: [BootScene, PreloadScene, MainMenuScene, CafeScene, PlayScene, ...(import.meta.env.DEV ? [PosesScene] : [])],
+    scene: [BootScene, PreloadScene, MainMenuScene, CafeScene, PlayScene, KitchenScene, ...(import.meta.env.DEV ? [PosesScene] : [])],
   };
 }
