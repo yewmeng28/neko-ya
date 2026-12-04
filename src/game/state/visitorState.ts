@@ -24,13 +24,17 @@ let spawner = new VisitorSpawner(TUNING.visitors, () => room.seats());
 
 export const getSpawner = (): VisitorSpawner => spawner;
 
-/** Seats somebody is using, or on their way to. */
+/** Seats the resident cats have claimed (heading for, or sitting on), by cat. Rebuilt every frame by the café. */
+export const residentSeats = new Map<string, string>();
+
+/** Seats somebody is using, or on their way to: visitors and residents alike. */
 export function takenSeats(): Set<string> {
-  return new Set(visitors.map((v) => v.visitor.seat.id));
+  return new Set([...visitors.map((v) => v.visitor.seat.id), ...residentSeats.values()]);
 }
 
 /** An empty café with the first visitor yet to arrive (tests, and a future "reset game"). */
 export function resetVisitors(): void {
   visitors.length = 0;
+  residentSeats.clear();
   spawner = new VisitorSpawner(TUNING.visitors, () => room.seats());
 }

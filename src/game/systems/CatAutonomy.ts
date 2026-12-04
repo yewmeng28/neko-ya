@@ -32,7 +32,7 @@ export class CatAutonomy {
       startDelayMs,
     );
     if (energy !== undefined) this.brain.energy = energy;
-    this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy, speed: 0, target: null, eatingFrom: null, event: null };
+    this.last = { state: 'sit', anim: 'idle', x: cat.x, y: cat.y, facing: cat.getFacing(), energy: TUNING.autonomy.startEnergy, speed: 0, target: null, eatingFrom: null, event: null, seatId: null, depth: null };
   }
 
   /**
@@ -45,14 +45,14 @@ export class CatAutonomy {
     this.last = out;
 
     this.cat.setPosition(Math.round(out.x), Math.round(out.y));
-    this.cat.setDepth(Math.round(out.y));
+    this.cat.setDepth(out.depth ?? Math.round(out.y)); // sitting on furniture, he is drawn at the seat's depth
 
     const result = { event: out.event, startedEating: before !== 'eat' && out.state === 'eat' };
     if (busy) {
       this.playing = ''; // when petting ends, re-issue whatever he should be doing
       return result;
     }
-    if (out.state === 'walk' || out.state === 'eat' || out.state === 'work') this.cat.setFacing(out.facing);
+    if (out.state === 'walk' || out.state === 'eat' || out.state === 'work' || out.state === 'perch') this.cat.setFacing(out.facing);
     if (out.anim !== this.playing) {
       this.playing = out.anim;
       this.cat.playAnim(out.anim);
@@ -70,6 +70,11 @@ export class CatAutonomy {
     this.playing = '';
   }
 
+  /** The seat he has claimed (heading for it, or sitting on it), if any. */
+  seatId(): string | null {
+    return this.last.seatId;
+  }
+
   /** Is he standing at his post, working? */
   isWorking(): boolean {
     return this.last.state === 'work';
@@ -82,10 +87,10 @@ export class CatAutonomy {
 
   /** What to remember about him when the scene is left (see state/catState.ts). */
   snapshot(): { x: number; y: number; energy: number; facing: 1 | -1 } {
-    return { x: this.brain.x, y: this.brain.y, energy: this.brain.energy, facing: this.cat.getFacing() };
+    return { ...this.brain.restPosition(), energy: this.brain.energy, facing: this.cat.getFacing() };
   }
 
   debugInfo(): string {
-    return `auto ${this.last.state}${this.last.eatingFrom ? ' ' + this.last.eatingFrom : ''} · energy ${this.last.energy.toFixed(2)}`;
+    return `auto ${this.last.state}${this.last.eatingFrom ? ' ' + this.last.eatingFrom : ''}${this.last.seatId ? ' @' + this.last.seatId : ''} · energy ${this.last.energy.toFixed(2)}`;
   }
 }

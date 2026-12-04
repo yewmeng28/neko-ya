@@ -15,7 +15,7 @@ import { getBowls, type Bowls } from '../state/worldState';
 import { economy } from '../state/economyState';
 import { VisitorCat } from '../entities/VisitorCat';
 import { Visitor } from '../systems/Visitor';
-import { getSpawner, nextVisitorId, takenSeats, visitors } from '../state/visitorState';
+import { getSpawner, nextVisitorId, residentSeats, takenSeats, visitors } from '../state/visitorState';
 import { kitchen } from '../state/kitchenState';
 import { resetStaff, staff } from '../state/staffState';
 import { jobProgress } from '../systems/Kitchen';
@@ -108,6 +108,7 @@ export class CafeScene extends Phaser.Scene {
     this.renderedVersion = -1;
     this.decorating = false;
     this.markers = [];
+    residentSeats.clear(); // the new sprites have claimed nothing yet
     resetStaff(); // nobody is at their post until the new sprites have walked there
     this.fromPlay = !!data?.fromPlay;
     this.fromKitchen = !!data?.fromKitchen;
@@ -183,6 +184,8 @@ export class CafeScene extends Phaser.Scene {
     }
     this.refreshKitchenBadge();
     const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
+    const taken = takenSeats();
+    const seats = room.seats().filter((s) => !taken.has(s.id)); // the free ones, for a resident who fancies a seat
     for (const cat of this.cats) {
       const st = catStateFor(cat.id);
       // Hungrier and a little less happy, only while the game is being played (a scratching post slows the fading).
@@ -196,9 +199,13 @@ export class CafeScene extends Phaser.Scene {
         water: bowls.water > BOWL_EMPTY ? WATER_SPOT : null,
         post: directives[cat.id]?.atPost ? staffRole(cat.id)?.post : null,
         rest: directives[cat.id]?.rest,
+        seats,
       };
       const result = cat.ai.update(time, this.transitioning, ctx);
       staff.setAtPost(cat.id, cat.ai.isWorking());
+      const claimed = cat.ai.seatId();
+      if (claimed) residentSeats.set(cat.id, claimed);
+      else residentSeats.delete(cat.id);
       if (result.startedEating) audio.eat();
       if (result.event === 'ate') {
         Object.assign(st, afterMeal(st, needs));
@@ -589,6 +596,7 @@ export class CafeScene extends Phaser.Scene {
   /** Furniture just placed where a resident stands would trap him: he steps out of it the short way. */
   private moveCatsOffFurniture(): void {
     for (const cat of this.cats) {
+      if (cat.ai.seatId()) continue; // sitting on furniture (inside its footprint) is where he is meant to be
       const spot = clearSpotFor({ x: cat.sprite.x, y: cat.sprite.y }, OBSTACLES, WALK_BOUNDS, catDef(cat.id).start);
       if (spot.x !== cat.sprite.x || spot.y !== cat.sprite.y) cat.ai.relocate(spot.x, spot.y);
     }
