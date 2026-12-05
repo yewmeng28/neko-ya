@@ -9,8 +9,9 @@
  *   v3  the save gains the café's economy: fish, experience, pantry stock and bought upgrades
  *   v4  the save gains the café's furniture: what is owned and where it stands
  *   v5  the save gains the visitors the café knows (regulars) and the cats it has adopted
+ *   v6  the save gains the staff wardrobe: hats and neckwear bought, and who wears what
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** What is remembered about one cat between visits. Short-term state (comfort) is deliberately not saved. */
 export interface SavedCat {
@@ -37,6 +38,8 @@ export interface SavedWorld {
   room: RoomState;
   /** Regulars, and the cats adopted from among them. */
   regulars: RegularsState;
+  /** Hats and neckwear for the staff. */
+  wardrobe: WardrobeState;
 }
 
 export interface SaveData {
@@ -74,17 +77,20 @@ export const MIGRATIONS: Migrations = {
   3: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), room: defaultRoom() } }),
   // v4 -> v5: the café has not met anyone yet.
   4: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), regulars: freshRegulars() } }),
+  // v5 -> v6: nothing to wear yet.
+  5: (data) => ({ ...data, world: { ...(isObject(data.world) ? data.world : {}), wardrobe: freshWardrobe() } }),
 };
 
 import { freshEconomy, type EconomyState } from '../systems/Economy';
 import { defaultRoom, type RoomState } from '../systems/Room';
 import { freshRegulars, type RegularsState } from '../systems/Regulars';
+import { freshWardrobe, type WardrobeState } from '../systems/Wardrobe';
 
 export const emptySave = (now = Date.now()): SaveData => ({
   version: SAVE_VERSION,
   savedAt: now,
   cats: {},
-  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() },
+  world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars(), wardrobe: freshWardrobe() },
 });
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -105,6 +111,23 @@ function parseEconomy(raw: unknown, errors: string[]): EconomyState | null {
     stock,
     upgrades: raw.upgrades.filter((u): u is string => typeof u === 'string'),
   };
+}
+
+/** Check the wardrobe section. Which pieces and cats are real is sorted out when it is loaded (see Wardrobe.load). */
+function parseWardrobe(raw: unknown, errors: string[]): WardrobeState | null {
+  if (!isObject(raw) || !Array.isArray(raw.owned) || !isObject(raw.worn)) {
+    errors.push('The save has no valid "wardrobe" section (the staff\'s hats and clothes).');
+    return null;
+  }
+  const worn: WardrobeState['worn'] = {};
+  for (const [cat, w] of Object.entries(raw.worn)) {
+    if (!isObject(w)) continue;
+    const slots: WardrobeState['worn'][string] = {};
+    if (typeof w.hat === 'string') slots.hat = w.hat;
+    if (typeof w.neck === 'string') slots.neck = w.neck;
+    worn[cat] = slots;
+  }
+  return { owned: raw.owned.filter((id): id is string => typeof id === 'string'), worn };
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
@@ -215,7 +238,8 @@ export function parseSave(
   const economy = parseEconomy((data.world as Raw).economy, errors);
   const room = parseRoom((data.world as Raw).room, errors);
   const regulars = parseRegulars((data.world as Raw).regulars, errors);
-  if (errors.length || !economy || !room || !regulars) return { ok: false, errors };
+  const wardrobe = parseWardrobe((data.world as Raw).wardrobe, errors);
+  if (errors.length || !economy || !room || !regulars || !wardrobe) return { ok: false, errors };
 
   return {
     ok: true,
@@ -223,7 +247,7 @@ export function parseSave(
       version: currentVersion,
       savedAt: data.savedAt as number,
       cats,
-      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy, room, regulars },
+      world: { bowls: { food: clamp01(bowls.food as number), water: clamp01(bowls.water as number) }, economy, room, regulars, wardrobe },
     },
     migratedFrom,
   };

@@ -3,12 +3,13 @@ import { emptySave, parseSave, SAVE_VERSION, type SaveData } from './SaveSchema'
 import { freshEconomy } from '../systems/Economy';
 import { defaultRoom } from '../systems/Room';
 import { freshRegulars } from '../systems/Regulars';
+import { freshWardrobe } from '../systems/Wardrobe';
 
 const valid = (): SaveData => ({
   version: SAVE_VERSION,
   savedAt: 1_700_000_000_000,
   cats: { mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 2, hunger: 0.4, happiness: 0.6 } },
-  world: { bowls: { food: 0.8, water: 0.5 }, economy: { fish: 7, xp: 20, stock: { tuna: 3, milk: 0 }, upgrades: ['shelves-1'] }, room: { owned: { 'tuna-bar': 2, cushion: 3, igloo: 1 }, placed: { L1: 'tuna-bar', S3: 'igloo' } }, regulars: { regulars: [{ id: 'reg-1-miso', name: 'Miso', kindId: 'kitten', coatId: 'grey', favourite: 'milk', visits: 3, trust: 4.5 }], adopted: [{ id: 'cat-reg-0-tofu', name: 'Tofu', kindId: 'stray', coatId: 'cream', favourite: 'tuna' }] } },
+  world: { bowls: { food: 0.8, water: 0.5 }, economy: { fish: 7, xp: 20, stock: { tuna: 3, milk: 0 }, upgrades: ['shelves-1'] }, room: { owned: { 'tuna-bar': 2, cushion: 3, igloo: 1 }, placed: { L1: 'tuna-bar', S3: 'igloo' } }, regulars: { regulars: [{ id: 'reg-1-miso', name: 'Miso', kindId: 'kitten', coatId: 'grey', favourite: 'milk', visits: 3, trust: 4.5 }], adopted: [{ id: 'cat-reg-0-tofu', name: 'Tofu', kindId: 'stray', coatId: 'cream', favourite: 'tuna' }] }, wardrobe: { owned: ['apron', 'chef-hat'], worn: { yuki: { hat: 'chef-hat', neck: 'apron' } } } },
 });
 
 describe('parseSave', () => {
@@ -95,7 +96,7 @@ describe('the real v1 -> v2 migration', () => {
     expect(r.data.savedAt).toBe(1_650_000_000_000);
     expect(r.data.cats.mochi).toEqual({ x: 180, y: 340, facing: -1, energy: 0.5, friendship: 12.5, hunger: 0.3, happiness: 0.7 });
     expect(r.data.cats.yuki.friendship).toBe(0);
-    expect(r.data.world).toEqual({ bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() }); // a freshly filled café, a new purse, the starting furniture and nobody met yet
+    expect(r.data.world).toEqual({ bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars(), wardrobe: freshWardrobe() }); // a freshly filled café, a new purse, the starting furniture, nobody met yet and nothing to wear
   });
 
   it('does not overwrite values an old save already had', () => {
@@ -170,6 +171,54 @@ describe('the real v3 -> v4 migration', () => {
       expect(r.ok && r.data.version, `from v${version}`).toBe(SAVE_VERSION);
       expect(r.ok && r.data.world.room, `from v${version}`).toEqual(defaultRoom());
     }
+  });
+});
+
+describe('the real v5 -> v6 migration', () => {
+  const v5 = () => ({
+    version: 5,
+    savedAt: 1_710_000_000_000,
+    cats: { mochi: { x: 180, y: 340, facing: -1, energy: 0.5, friendship: 12.5, hunger: 0.4, happiness: 0.6 } },
+    world: { bowls: { food: 0.3, water: 0.9 }, economy: { fish: 31, xp: 80, stock: { tuna: 2 }, upgrades: [] }, room: { owned: { cushion: 3 }, placed: { S1: 'cushion' } }, regulars: { regulars: [], adopted: [] } },
+  });
+  it('keeps everything and starts with nothing to wear', () => {
+    const r = parseSave(v5());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.migratedFrom).toBe(5);
+    expect(r.data.version).toBe(SAVE_VERSION);
+    expect(r.data.world.economy.fish).toBe(31);
+    expect(r.data.world.wardrobe).toEqual(freshWardrobe());
+  });
+  it('walks every old version to the current one', () => {
+    const r1 = parseSave({ version: 1, savedAt: 1, cats: {} });
+    expect(r1.ok && r1.data.version).toBe(SAVE_VERSION);
+    expect(r1.ok && r1.data.world.wardrobe).toEqual(freshWardrobe());
+  });
+});
+
+describe('the wardrobe section', () => {
+  it('keeps what is owned and worn', () => {
+    const r = parseSave(valid());
+    expect(r.ok && r.data.world.wardrobe).toEqual(valid().world.wardrobe);
+  });
+  it('drops junk entries (the rest is sorted out when the wardrobe is loaded)', () => {
+    const s = valid() as unknown as { world: { wardrobe: unknown } };
+    s.world.wardrobe = { owned: ['apron', 7, null], worn: { yuki: { hat: 'chef-hat', neck: 4 }, mochi: 'x' } };
+    const r = parseSave(s);
+    expect(r.ok && r.data.world.wardrobe).toEqual({ owned: ['apron'], worn: { yuki: { hat: 'chef-hat' } } });
+  });
+  it.each([
+    ['missing', undefined],
+    ['not an object', 'hats'],
+    ['owned is not a list', { owned: {}, worn: {} }],
+    ['no worn', { owned: [] }],
+  ])('rejects a section that is %s, in plain words', (_, wardrobe) => {
+    const s = valid() as unknown as { world: Record<string, unknown> };
+    s.world.wardrobe = wardrobe;
+    const r = parseSave(s);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(' ')).toMatch(/wardrobe/);
   });
 });
 
@@ -313,7 +362,7 @@ describe('migrations', () => {
       version: 1,
       savedAt: 1,
       cats: { mochi: { x: 1, y: 2, facing: 1, energy: 0.5, hearts: 4, hunger: 0.3, happiness: 0.7 } },
-      world: { bowls: { food: 1, water: 1 }, economy: { fish: 7, xp: 20, stock: { tuna: 3, milk: 0 }, upgrades: ['shelves-1'] }, room: { owned: { 'tuna-bar': 2, cushion: 3, igloo: 1 }, placed: { L1: 'tuna-bar', S3: 'igloo' } }, regulars: { regulars: [{ id: 'reg-1-miso', name: 'Miso', kindId: 'kitten', coatId: 'grey', favourite: 'milk', visits: 3, trust: 4.5 }], adopted: [{ id: 'cat-reg-0-tofu', name: 'Tofu', kindId: 'stray', coatId: 'cream', favourite: 'tuna' }] } },
+      world: { bowls: { food: 1, water: 1 }, economy: { fish: 7, xp: 20, stock: { tuna: 3, milk: 0 }, upgrades: ['shelves-1'] }, room: { owned: { 'tuna-bar': 2, cushion: 3, igloo: 1 }, placed: { L1: 'tuna-bar', S3: 'igloo' } }, regulars: { regulars: [{ id: 'reg-1-miso', name: 'Miso', kindId: 'kitten', coatId: 'grey', favourite: 'milk', visits: 3, trust: 4.5 }], adopted: [{ id: 'cat-reg-0-tofu', name: 'Tofu', kindId: 'stray', coatId: 'cream', favourite: 'tuna' }] }, wardrobe: { owned: ['apron', 'chef-hat'], worn: { yuki: { hat: 'chef-hat', neck: 'apron' } } } },
     };
     const r = parseSave(v1, migrations, 2);
     expect(r.ok && r.data.cats.mochi.friendship).toBe(4);

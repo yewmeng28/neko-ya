@@ -8,6 +8,8 @@ import { economy } from '../state/economyState';
 import { freshEconomy } from '../systems/Economy';
 import { defaultRoom } from '../systems/Room';
 import { freshRegulars } from '../systems/Regulars';
+import { freshWardrobe } from '../systems/Wardrobe';
+import { wardrobe, resetWardrobe } from '../state/wardrobeState';
 import { regulars, resetRegulars } from '../state/regularsState';
 import { CATS, FOUNDING_CATS, catDef } from '../data/cats';
 import { visitorKind as visitorKindFor } from '../data/visitors';
@@ -33,7 +35,7 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 42,
       cats: { mochi: { x: 120, y: 401, facing: -1, energy: 0.46, friendship: 2.5, hunger: 0.68, happiness: 0.3 } },
-      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() },
+      world: { bowls: { food: 0.46, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars(), wardrobe: freshWardrobe() },
     });
     expect(JSON.stringify(save)).not.toContain('comfort');
 
@@ -50,13 +52,47 @@ describe('snapshot and apply', () => {
       version: SAVE_VERSION,
       savedAt: 1,
       cats: { mochi: { x: table.x + 5, y: table.y + 5, facing: 1 as const, energy: 0.3, friendship: 1, hunger: 0.5, happiness: 0.5 } },
-      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars() },
+      world: { bowls: { food: 1, water: 1 }, economy: freshEconomy(), room: defaultRoom(), regulars: freshRegulars(), wardrobe: freshWardrobe() },
     };
     applySave(save, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y, energy: 0.3, friendship: 1 });
     resetCatStates();
     applySave({ ...save, cats: { mochi: { ...save.cats.mochi, x: -50, y: 9999 } } }, DEFAULTS);
     expect(mochi()).toMatchObject({ x: MOCHI_START.x, y: MOCHI_START.y });
+  });
+});
+
+describe('the wardrobe is saved', () => {
+  it('round-trips what is owned and who wears it', () => {
+    mochi();
+    economy.earn(100);
+    wardrobe.buy('apron', economy);
+    wardrobe.buy('chef-hat', economy);
+    wardrobe.wear('yuki', 'apron');
+    wardrobe.wear('yuki', 'chef-hat');
+    const save = snapshotSave(1);
+    expect(save.world.wardrobe).toEqual({ owned: ['apron', 'chef-hat'], worn: { yuki: { neck: 'apron', hat: 'chef-hat' } } });
+
+    resetWorldState();
+    expect(wardrobe.owns('apron')).toBe(false);
+    applySave(JSON.parse(JSON.stringify(save)), DEFAULTS);
+    expect(wardrobe.owns('apron')).toBe(true);
+    expect(wardrobe.wornBy('yuki').hat?.id).toBe('chef-hat');
+    resetWardrobe();
+  });
+  it('dressing a cat makes the save worth writing again', async () => {
+    mochi();
+    economy.earn(100);
+    wardrobe.buy('apron', economy);
+    const store = new MemoryStore();
+    const p = make(store);
+    await p.init();
+    await p.flush();
+    const before = JSON.stringify(store.data.get('save'));
+    wardrobe.wear('yuki', 'apron');
+    await p.flush();
+    expect(JSON.stringify(store.data.get('save'))).not.toBe(before);
+    resetWardrobe();
   });
 });
 

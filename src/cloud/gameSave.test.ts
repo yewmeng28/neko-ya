@@ -5,6 +5,7 @@ import { getBowls, resetWorldState } from '../game/state/worldState';
 import { SAVE_VERSION } from '../game/save/SaveSchema';
 import { economy } from '../game/state/economyState';
 import { room } from '../game/state/roomState';
+import { wardrobe, resetWardrobe } from '../game/state/wardrobeState';
 
 beforeEach(() => {
   resetCatStates();
@@ -101,6 +102,16 @@ describe('Neko-ya as a cloud-saved app', () => {
     expect(bought).not.toBe(before);
     room.place('S3', 'igloo');
     expect(adapter.fingerprint(adapter.read())).not.toBe(bought); // moving things around changes it too
+  });
+
+  it('a hat bought for the staff counts as progress, and changes the fingerprint', () => {
+    expect(adapter.isEmpty(adapter.read())).toBe(true);
+    const before = adapter.fingerprint(adapter.read());
+    economy.earn(50);
+    wardrobe.buy('apron', economy);
+    expect(adapter.isEmpty(adapter.read())).toBe(false);
+    expect(adapter.fingerprint(adapter.read())).not.toBe(before);
+    resetWardrobe();
   });
 
   it('describes each side of a conflict in hearts, in plain words', () => {

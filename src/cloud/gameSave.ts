@@ -28,6 +28,7 @@ const hasRunCafe = (d: SaveData) =>
   d.world.economy.xp > 0 ||
   d.world.regulars.regulars.length > 0 ||
   d.world.regulars.adopted.length > 0 ||
+  d.world.wardrobe.owned.length > 0 ||
   d.world.economy.upgrades.length > 0 ||
   roomLine(d) !== roomLine({ ...d, world: { ...d.world, room: defaultRoom() } });
 
@@ -56,6 +57,7 @@ export function gameSaveAdapter(): SaveAdapter<SaveData> {
         `xp=${Math.floor(d.world.economy.xp)}`,
         `up=${[...d.world.economy.upgrades].sort().join(',')}`,
         `room=${roomLine(d)}`,
+        `wardrobe=${[...d.world.wardrobe.owned].sort().join(',')}`,
         `adopted=${d.world.regulars.adopted.map((a) => a.id).sort().join(',')}`,
       ].join(';'),
     summary: (d) => {
