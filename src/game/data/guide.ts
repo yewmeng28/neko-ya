@@ -46,6 +46,7 @@ export const GUIDE: GuidePage[] = [
     body: [
       'Yuki can be your barista once she trusts you (2 hearts for a trial, 4 for skilled). She brews drinks while you do the rest.',
       'She gets tired and hungry like any cat, so she rests and eats, then returns. Look after her.',
+      'Open her profile and tap "wardrobe" to buy hats and an apron, bandana or bow tie for the staff.',
     ],
   },
   {
@@ -81,4 +82,4 @@ export const GUIDE: GuidePage[] = [
 ];
 
 /** Words in the guide that name something on screen: the guide test checks each is really there. */
-export const GUIDE_BUTTONS = ['profile', 'pantry', 'decorate', 'cats', 'invite to stay', 'account & saves'] as const;
+export const GUIDE_BUTTONS = ['profile', 'wardrobe', 'pantry', 'decorate', 'cats', 'invite to stay', 'account & saves'] as const;

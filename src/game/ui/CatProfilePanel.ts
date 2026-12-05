@@ -12,6 +12,9 @@ import { ensureHeartTexture, HEART_KEY } from '../systems/PettingController';
 import { MAX_HEARTS } from '../systems/Friendship';
 import { regularProfile, residentProfile } from '../systems/Profile';
 import { trustHearts } from '../systems/Regulars';
+import { cosmeticsFor } from '../systems/Wardrobe';
+import { wardrobe } from '../state/wardrobeState';
+import { CosmeticOverlay } from './CosmeticOverlay';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const D = 2500;
@@ -23,6 +26,7 @@ const D = 2500;
  */
 export class CatProfilePanel {
   private objects: Phaser.GameObjects.GameObject[] = [];
+  private overlays: CosmeticOverlay[] = [];
   private open_ = false;
 
   constructor(
@@ -45,6 +49,16 @@ export class CatProfilePanel {
   private clear(): void {
     for (const o of this.objects) o.destroy();
     this.objects = [];
+    for (const o of this.overlays) o.destroy();
+    this.overlays = [];
+  }
+
+  /** A cat's portrait, wearing whatever he wears. */
+  private portrait(catId: string, atlas: string, x: number, y: number, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T): void {
+    const img = add(this.scene.add.image(x, y, atlasKey(atlas), 'idle_0').setScale(3).setDepth(D + 2));
+    const overlay = new CosmeticOverlay(this.scene, img);
+    overlay.update(wardrobe.wornBy(catId), 'idle', 0, D + 2);
+    this.overlays.push(overlay);
   }
 
   /** The shared frame: a dimmed backdrop that swallows taps, the card, and helpers to draw on it. */
@@ -93,8 +107,8 @@ export class CatProfilePanel {
   openResident(catId: string, back: (() => void) | null = null): void {
     const def = catDef(catId);
     const p = residentProfile(def, catStateFor(catId));
-    const { add, label, hearts, bar } = this.frame('PROFILE', back);
-    add(this.scene.add.image(LOGICAL_WIDTH / 2, 150, atlasKey(catId), 'idle_0').setScale(3).setDepth(D + 2));
+    const { add, label, button, hearts, bar } = this.frame('PROFILE', back);
+    this.portrait(catId, catId, LOGICAL_WIDTH / 2, 150, add);
     label(LOGICAL_WIDTH / 2, 214, p.name, 20);
     label(LOGICAL_WIDTH / 2, 238, p.role, 10, PAL.terracotta);
     hearts(LOGICAL_WIDTH / 2, 266, p.hearts, p.heartProgress);
@@ -106,7 +120,52 @@ export class CatProfilePanel {
     label(32, 454, `treat: ${p.treat}`, 12, PAL.outline, 0);
     label(32, 474, `toy: ${p.toy}`, 12, PAL.outline, 0);
     label(32, 494, `likes: ${p.activity}`, 12, PAL.outline, 0, 300);
-    label(LOGICAL_WIDTH / 2, 540, 'Tap him in the café to play, pet or feed him.', 9, PAL.outlineSoft);
+    if (wardrobe.canWear(catId)) button(LOGICAL_WIDTH / 2, 516, 150, 'wardrobe', true, () => this.openWardrobe(catId, () => this.openResident(catId, back)), PAL.dustyPink);
+    label(LOGICAL_WIDTH / 2, 546, 'Tap him in the café to play, pet or feed him.', 9, PAL.outlineSoft);
+  }
+
+  /**
+   * The wardrobe for a staff cat: hats and neckwear to buy, put on or take off, with her portrait showing how she looks.
+   * Buying a piece puts it straight on.
+   */
+  openWardrobe(catId: string, back: () => void, note = ''): void {
+    const name = catDef(catId).name;
+    const { add, label, button } = this.frame(`${name.toUpperCase()}'S WARDROBE`, back);
+    this.portrait(catId, catId, LOGICAL_WIDTH / 2, 132, add);
+    label(LOGICAL_WIDTH - 24, 56, `fish ${economy.fish} · lv ${economy.level}`, 11, PAL.terracotta, 1);
+    const worn = wardrobe.wornBy(catId);
+    let y = 226;
+    for (const [slot, title] of [['hat', 'HATS'], ['neck', 'NECK']] as const) {
+      label(24, y, title, 10, PAL.outlineSoft, 0);
+      y += 28;
+      for (const c of cosmeticsFor(slot)) {
+        label(24, y, c.name, 12, PAL.outline, 0);
+        const wearing = worn[slot]?.id === c.id;
+        if (wearing) {
+          button(274, y, 108, 'take off', true, () => {
+            wardrobe.takeOff(catId, slot);
+            this.openWardrobe(catId, back, `${c.name} is off.`);
+          });
+        } else if (wardrobe.owns(c.id)) {
+          button(274, y, 108, 'wear', true, () => {
+            wardrobe.wear(catId, c.id);
+            audio.chirp();
+            this.openWardrobe(catId, back, `${name} is wearing the ${c.name.toLowerCase()}.`);
+          });
+        } else {
+          const locked = economy.level < c.minLevel;
+          button(274, y, 108, locked ? `level ${c.minLevel}` : `${c.price} fish`, !locked && economy.fish >= c.price, () => {
+            if (!wardrobe.buy(c.id, economy).ok) return;
+            wardrobe.wear(catId, c.id);
+            audio.chirp();
+            this.openWardrobe(catId, back, `Bought: ${name} is wearing the ${c.name.toLowerCase()}!`);
+          });
+        }
+        y += 40;
+      }
+      y += 4;
+    }
+    label(LOGICAL_WIDTH / 2, 548, note, 10, PAL.terracotta);
   }
 
   /** A visiting regular's card, with the invitation to stay if they are fond enough. */

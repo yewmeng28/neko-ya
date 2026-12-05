@@ -4,6 +4,8 @@ import { FRAME_SIZE } from '../art/frames';
 import { TUNING } from '../tuning';
 import { facingToward, type Facing } from '../systems/facing';
 import { hitLocalRect, hitWorldRect, type Rect } from '../systems/hit';
+import { wardrobe } from '../state/wardrobeState';
+import { CosmeticOverlay } from '../ui/CosmeticOverlay';
 
 /**
  * A cat drawn from frame-by-frame pixel animations. Holds no game state; it just plays
@@ -17,6 +19,8 @@ export class CatSprite extends Phaser.GameObjects.Sprite {
   private readonly shadow: Phaser.GameObjects.Image;
   /** How far he is currently lifted off the floor, in px (a pounce hop), so his shadow can stay on the ground. */
   lift = 0;
+  /** What he is wearing (hats, neckwear), drawn over him; the wardrobe says what, every frame. */
+  private readonly cosmetics: CosmeticOverlay;
 
   constructor(
     scene: Phaser.Scene,
@@ -34,8 +38,12 @@ export class CatSprite extends Phaser.GameObjects.Sprite {
     const r = hitLocalRect(FRAME_SIZE, TUNING.hitPadding);
     this.setInteractive(new Phaser.Geom.Rectangle(r.x, r.y, r.w, r.h), Phaser.Geom.Rectangle.Contains);
 
+    this.cosmetics = new CosmeticOverlay(scene, this);
     this.playAnim(initialAnim);
-    this.on(Phaser.GameObjects.Events.DESTROY, () => this.shadow.destroy());
+    this.on(Phaser.GameObjects.Events.DESTROY, () => {
+      this.shadow.destroy();
+      this.cosmetics.destroy();
+    });
   }
 
   /** Play an animation by name, optionally backwards. Does nothing if it is already the one playing. */
@@ -79,5 +87,6 @@ export class CatSprite extends Phaser.GameObjects.Sprite {
   override preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
     this.shadow.setPosition(this.x, this.y + this.lift - 1);
+    this.cosmetics.update(wardrobe.wornBy(this.catId), this.getAnimName(), (this.anims.currentFrame?.index ?? 1) - 1, this.depth);
   }
 }

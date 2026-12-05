@@ -367,7 +367,7 @@ Rules:
 - **Staff have skill levels,** which training (paid for with coins) raises.
 - **Staff are paid in treats and naps, not coins.** They have energy like any cat, so they need feeding and resting, and they can be rotated. Looking after them is part of the game, never a punishment.
 - **Staff automate the routine.** The player starts hands-on, and staff take over the common orders as the café grows, leaving the player free for petting and special requests.
-- **Cosmetics:** aprons and hats are unlocked as upgrades.
+- **Cosmetics:** aprons and hats are unlocked as upgrades. *Implemented:* six pieces (barista cap, chef hat, party hat, apron, bandana, bow tie) bought with fish from the staff cat's profile (a *wardrobe* button), one piece on one cat at a time, drawn over the cat and following his head frame by frame (found from the ear tips, `systems/CatAnchors.ts`; `ui/CosmeticOverlay.ts`). Saved (save version 6). Code: `systems/Wardrobe.ts`, `data/cosmetics.ts`.
 - **Later:** adopted strays can become staff with their own specialities.
 
 ## Cat data model
