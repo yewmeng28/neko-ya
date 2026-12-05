@@ -715,6 +715,7 @@ Preparation has its own screen, built the same way as the cat play screen. Tappi
 Rules:
 - No timers and no failure states. Orders queue, are saved, and wait patiently.
 - Keep it simple enough to implement quickly.
+- Every action is animated with pixel props (a knife and a whole fish, a milk jug and a glass pot, steam and bubbles, a teapot that steeps, a grill with flames, a mixer, a taiyaki iron); see `ui/StationArt.ts`. The animations are driven by a pure `ArtState` worked out from the job (`systems/ArtState.ts`), and play by themselves when a staff cat is making the dish.
 - The staff appear at the counter: Yuki brews as a barista, and as staff gain skill they prepare the routine orders themselves.
 
 ## Serving

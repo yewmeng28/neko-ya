@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { generatePlaceholderTextures } from '../art/placeholders';
+import { generateKitchenTextures } from '../art/kitchenArt';
 import { buildCatAtlas } from '../art/atlas';
 import { CAT_ANIMS } from '../art/cats/template';
 import { CATS } from '../data/cats';
@@ -17,6 +18,7 @@ export class PreloadScene extends Phaser.Scene {
 
   create(): void {
     generatePlaceholderTextures(this);
+    generateKitchenTextures(this);
     // One atlas per cat: the shared frame template painted in that cat's colours.
     for (const cat of CATS) buildCatAtlas(this, cat.id, cat.fur, CAT_ANIMS);
     // Visiting cats wear one of a handful of coats; each coat is built once and shared.

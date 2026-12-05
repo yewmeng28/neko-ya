@@ -22,6 +22,19 @@ export class Prep {
 
   constructor(readonly recipe: { steps: Step[] }) {}
 
+  /** Which step he is on (0-based), how many taps it has had, and how many steps there are. */
+  get index(): number {
+    return this.stepIndex;
+  }
+
+  get tapsDone(): number {
+    return this.taps;
+  }
+
+  get stepCount(): number {
+    return this.recipe.steps.length;
+  }
+
   get done(): boolean {
     return this.stepIndex >= this.recipe.steps.length;
   }

@@ -16,6 +16,8 @@ import { economy } from '../state/economyState';
 import { INGREDIENTS, ingredient } from '../data/ingredients';
 import { UPGRADES, type Upgrade } from '../data/upgrades';
 import { jobProgress, type KitchenEvent } from '../systems/Kitchen';
+import { artStateOf } from '../systems/ArtState';
+import { StationArt } from '../ui/StationArt';
 import type { Sound } from '../data/recipes';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -38,12 +40,12 @@ interface Card {
 interface StationView {
   id: StationId;
   box: Phaser.GameObjects.Rectangle;
-  plate: Phaser.GameObjects.Ellipse;
+  /** The animated props: fish, milk, kettle, grill... (see ui/StationArt.ts). */
+  art: StationArt;
   title: Phaser.GameObjects.Text;
   /** The cat making this dish, when a staff cat is (hidden otherwise). */
   worker: Phaser.GameObjects.Image;
   prompt: Phaser.GameObjects.Text;
-  dish: Phaser.GameObjects.Text;
   barBack: Phaser.GameObjects.Rectangle;
   bar: Phaser.GameObjects.Rectangle;
 }
@@ -104,6 +106,16 @@ export class KitchenScene extends Phaser.Scene {
     const events = kitchen.update(dt);
     for (const e of events) this.onReady(e);
     this.refresh();
+    this.animate(dt);
+  }
+
+  /** Bring each station's props up to date with what its job is doing. */
+  private animate(dt: number): void {
+    for (const s of this.stations) {
+      const job = kitchen.jobs[s.id];
+      const ticket = job ? kitchen.ticket(job.ticketId) : undefined;
+      s.art.sync(job && ticket ? artStateOf(job, ticket.item, ticket.stage) : null, dt);
+    }
   }
 
   private drawBackdrop(): void {
@@ -129,17 +141,16 @@ export class KitchenScene extends Phaser.Scene {
   private makeStation(id: StationId, name: string, x: number, y: number): StationView {
     const w = 164;
     const h = 100;
-    const box = this.add.rectangle(x, y, w, h, PAL.honey).setOrigin(0).setStrokeStyle(2, PAL.outline);
+    const box = this.add.rectangle(x, y, w, h, PAL.creamShade).setOrigin(0).setStrokeStyle(2, PAL.outline);
     box.setInteractive({ useHandCursor: true });
     box.on('pointerdown', () => this.onStationTap(id));
-    const title = text(this, x + w / 2, y + 12, name, 11, PAL.outline);
-    const plate = this.add.ellipse(x + w / 2, y + 46, 76, 34, PAL.cream).setStrokeStyle(2, PAL.outline);
-    const dish = text(this, x + w / 2, y + 46, '', 9, PAL.outline).setWordWrapWidth(70).setAlign('center');
-    const prompt = text(this, x + w / 2, y + 76, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center');
-    const barBack = this.add.rectangle(x + 12, y + h - 9, w - 24, 6, PAL.outline).setOrigin(0, 0.5);
-    const bar = this.add.rectangle(x + 12, y + h - 9, 0, 6, PAL.sage).setOrigin(0, 0.5);
-    const worker = this.add.image(x + 28, y + 46, atlasKey('yuki'), 'idle_0').setVisible(false);
-    return { id, box, plate, title, worker, prompt, dish, barBack, bar };
+    const title = text(this, x + 8, y + 9, name, 10, PAL.outline).setOrigin(0, 0.5);
+    const art = new StationArt(this, id, x + w / 2, y + 76);
+    const prompt = text(this, x + w / 2, y + 86, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center').setDepth(4);
+    const barBack = this.add.rectangle(x + 12, y + h - 5, w - 24, 4, PAL.outline).setOrigin(0, 0.5);
+    const bar = this.add.rectangle(x + 12, y + h - 5, 0, 4, PAL.sage).setOrigin(0, 0.5);
+    const worker = this.add.image(x + w - 20, y + 26, atlasKey('yuki'), 'idle_0').setVisible(false).setDepth(4);
+    return { id, box, art, title, worker, prompt, barBack, bar };
   }
 
   private drawBackButton(): void {
@@ -274,26 +285,26 @@ export class KitchenScene extends Phaser.Scene {
       const station = STATIONS.find((x) => x.id === s.id)!;
       s.worker.setVisible(!!job?.staff);
       if (job) {
-        s.dish.setText(menuItem(kitchen.ticket(job.ticketId)!.item).name);
+        s.title.setText(`${STATIONS.find((x) => x.id === s.id)!.name}: ${menuItem(kitchen.ticket(job.ticketId)!.item).name}`);
         const w = job.staff;
         if (w) {
           s.worker.setTexture(atlasKey(w.catId), 'idle_0');
           s.prompt.setText(`${catDef(w.catId).name} is making it...`);
           s.prompt.setColor(css(PAL.outline));
-          s.box.setFillStyle(PAL.honey);
+          s.box.setFillStyle(PAL.creamShade);
         } else {
           s.prompt.setText(job.prep.prompt);
           s.prompt.setColor(css(job.prep.wantsTap ? PAL.terracotta : PAL.outline));
-          s.box.setFillStyle(job.prep.wantsTap ? PAL.honeyLight : PAL.honey);
+          s.box.setFillStyle(job.prep.wantsTap ? PAL.cream : PAL.creamShade);
         }
         s.bar.width = s.barBack.width * jobProgress(job);
       } else {
-        s.dish.setText('');
+        s.title.setText(station.name);
         const missing = next ? kitchen.missingFor(next.item, next.stage) : null;
         s.prompt.setText(missing ? `Out of ${ingredient(missing).name.toLowerCase()}` : next ? `Tap to start ${menuItem(next.item).name}` : station.idle);
         s.prompt.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
         s.bar.width = 0;
-        s.box.setFillStyle(next && !missing ? PAL.honeyLight : PAL.honey);
+        s.box.setFillStyle(next && !missing ? PAL.cream : PAL.creamShade);
       }
     }
   }
@@ -341,10 +352,13 @@ export class KitchenScene extends Phaser.Scene {
       }
       return;
     }
+    const job = kitchen.jobs[id]!;
+    const ticket = kitchen.ticket(job.ticketId);
+    const before = ticket ? artStateOf(job, ticket.item, ticket.stage) : null; // the step as it is when the finger lands
     const { result, events } = kitchen.tap(id);
     if (result.counted) {
       this.playSound(result.sound);
-      this.tweens.add({ targets: view.plate, scaleX: 1.12, scaleY: 0.88, duration: 70, yoyo: true });
+      if (before) view.art.tapped({ ...before, tapsDone: before.tapsDone + 1 });
     } else {
       this.say('Wait for it...');
     }
@@ -364,8 +378,6 @@ export class KitchenScene extends Phaser.Scene {
     } else {
       this.say(`${menuItem(e.item).name} is ready!`);
     }
-    const view = this.stations.find((s) => s.id === e.station)!;
-    this.tweens.add({ targets: view.plate, scale: 1.3, duration: 150, yoyo: true });
   }
 
   private say(s: string): void {

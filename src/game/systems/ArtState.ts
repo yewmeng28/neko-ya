@@ -1,0 +1,58 @@
+import type { Action, Step } from '../data/recipes';
+import type { Job } from './Kitchen';
+import { jobProgress } from './Kitchen';
+
+/**
+ * What the kitchen's animations need to know about a station right now, worked out from its job so the drawing code has no
+ * rules of its own. For a job the player is doing it follows the steps and taps exactly; for one a staff cat is doing (which
+ * has no taps) it runs through the same steps by itself, in proportion to how far along she is. Pure.
+ */
+export interface ArtState {
+  /** The dish being made. */
+  item: string;
+  /** Which stage of the recipe this station is doing (0 for a one-station dish). */
+  stage: number;
+  /** The current step: what is being done, and whether it waits for a tap or passes by itself. */
+  action: Action;
+  kind: Step['kind'];
+  /** Which step, of how many; the last step is the one that takes the finished stage out. */
+  stepIndex: number;
+  stepCount: number;
+  isLast: boolean;
+  /** Taps so far and needed in this step (a wait step has 0 of 0). */
+  tapsDone: number;
+  taps: number;
+  /** How far through this step (0..1), and through the whole stage (0..1). */
+  stepProgress: number;
+  progress: number;
+  /** A staff cat is making it: nobody taps, so the animation plays the taps itself. */
+  auto: boolean;
+}
+
+/** Which step a fraction (0..1) of a stage falls in, with steps weighted equally, and how far through that step. */
+export function stepAt(count: number, fraction: number): { index: number; local: number } {
+  const f = Math.min(Math.max(fraction, 0), 0.999999);
+  const x = f * count;
+  const index = Math.min(count - 1, Math.floor(x));
+  return { index, local: x - index };
+}
+
+export function artStateOf(job: Job | null, item: string, stage: number): ArtState | null {
+  if (!job) return null;
+  const steps = job.prep.recipe.steps;
+  if (job.staff) {
+    const { index, local } = stepAt(steps.length, jobProgress(job));
+    const step = steps[index];
+    const taps = step.kind === 'tap' ? step.taps : 0;
+    return {
+      item, stage, action: step.action, kind: step.kind, stepIndex: index, stepCount: steps.length, isLast: index === steps.length - 1,
+      tapsDone: taps ? Math.min(taps, Math.floor(local * taps) + 1) : 0, taps, stepProgress: local, progress: jobProgress(job), auto: true,
+    };
+  }
+  const step = job.prep.step;
+  if (!step) return null;
+  return {
+    item, stage, action: step.action, kind: step.kind, stepIndex: job.prep.index, stepCount: steps.length, isLast: job.prep.index === steps.length - 1,
+    tapsDone: job.prep.tapsDone, taps: step.kind === 'tap' ? step.taps : 0, stepProgress: job.prep.stepProgress, progress: job.prep.progress, auto: false,
+  };
+}
