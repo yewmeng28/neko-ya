@@ -685,6 +685,8 @@ Do not make satisfaction overly punishing. Satisfaction decides the size of the 
 
 ## Initial menu
 
+**Status: implemented as twelve dishes.** The six below are on the menu from level 1; six combinations join at levels 2 and 3 (seared salmon, chicken skewer, catnip milk tea at level 2; salmon broth, salmon rice bowl, cat-grass smoothie at level 3). Food, drinks and snacks are prepared differently and with their own tools: food on the cutting board (slice) and the grill (sear), drinks in the saucepot (warm, simmer, whisk), the tea kettle (steep) and the mixer (blend), snacks in the taiyaki iron (bake). A dish may be a *combination* that passes through several stations in turn (a rice bowl is simmered in the pot, then its salmon is sliced on the board; a milk tea is steeped in the kettle, then whisked with milk in the pot), and may use several ingredients. Visitors only order what is on the menu at the café's level. Code: `data/recipes.ts`, `data/menu.ts`, `systems/Kitchen.ts`.
+
 Start with six cat-safe items:
 
 | Item | Category |

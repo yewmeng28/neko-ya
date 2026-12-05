@@ -35,8 +35,9 @@ export const GUIDE: GuidePage[] = [
   {
     title: 'The kitchen',
     body: [
-      'Tap the counter to go into the kitchen. Tap an order, then its station: slice, pour, steep or bake.',
-      'There are no timers. Finished dishes wait on the serving shelf.',
+      'Tap the counter to go into the kitchen. Tap an order, then its station: food is sliced and seared, drinks are warmed, steeped or blended, snacks are baked.',
+      'Some dishes are combinations that visit two stations. There are no timers, and a half-made dish waits for you.',
+      'Finished dishes wait on the serving shelf.',
       'Back in the café, tap the waiting cat to serve them.',
     ],
   },

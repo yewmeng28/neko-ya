@@ -85,10 +85,10 @@ export class KitchenScene extends Phaser.Scene {
 
     this.drawBackdrop();
     this.tickets = Array.from({ length: SLOTS }, (_, i) => this.makeCard(12 + i * 114, 42, 106, 74, i));
-    this.stations = STATIONS.map((s, i) => this.makeStation(s.id, s.name, 12 + (i % 2) * 176, 150 + Math.floor(i / 2) * 150));
-    this.shelf = Array.from({ length: SLOTS }, (_, i) => this.makeCard(12 + i * 114, 474, 106, 74, -1));
+    this.stations = STATIONS.map((s, i) => this.makeStation(s.id, s.name, 12 + (i % 2) * 176, 126 + Math.floor(i / 2) * 106));
+    this.shelf = Array.from({ length: SLOTS }, (_, i) => this.makeCard(12 + i * 114, 468, 106, 74, -1));
     text(this, 24, 26, 'ORDERS', 11, PAL.creamShade).setOrigin(0, 0.5);
-    text(this, 24, 458, 'SERVING SHELF', 11, PAL.creamShade).setOrigin(0, 0.5);
+    text(this, 24, 454, 'SERVING SHELF', 11, PAL.creamShade).setOrigin(0, 0.5);
     this.message = text(this, LOGICAL_WIDTH / 2, 566, '', 12, PAL.lampGlow).setDepth(5);
     this.emptyHint = text(this, LOGICAL_WIDTH / 2, 79, 'No orders yet.\nCats order once they sit down.', 11, PAL.creamShade).setAlign('center');
     this.fishText = text(this, LOGICAL_WIDTH - 12, 26, '', 11, PAL.lampGlow).setOrigin(1, 0.5);
@@ -128,17 +128,17 @@ export class KitchenScene extends Phaser.Scene {
 
   private makeStation(id: StationId, name: string, x: number, y: number): StationView {
     const w = 164;
-    const h = 138;
+    const h = 100;
     const box = this.add.rectangle(x, y, w, h, PAL.honey).setOrigin(0).setStrokeStyle(2, PAL.outline);
     box.setInteractive({ useHandCursor: true });
     box.on('pointerdown', () => this.onStationTap(id));
-    const title = text(this, x + w / 2, y + 14, name, 12, PAL.outline);
-    const plate = this.add.ellipse(x + w / 2, y + 66, 76, 40, PAL.cream).setStrokeStyle(2, PAL.outline);
-    const dish = text(this, x + w / 2, y + 64, '', 10, PAL.outline).setWordWrapWidth(70).setAlign('center');
-    const prompt = text(this, x + w / 2, y + 104, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center');
-    const barBack = this.add.rectangle(x + 12, y + h - 12, w - 24, 6, PAL.outline).setOrigin(0, 0.5);
-    const bar = this.add.rectangle(x + 12, y + h - 12, 0, 6, PAL.sage).setOrigin(0, 0.5);
-    const worker = this.add.image(x + 28, y + 64, atlasKey('yuki'), 'idle_0').setVisible(false);
+    const title = text(this, x + w / 2, y + 12, name, 11, PAL.outline);
+    const plate = this.add.ellipse(x + w / 2, y + 46, 76, 34, PAL.cream).setStrokeStyle(2, PAL.outline);
+    const dish = text(this, x + w / 2, y + 46, '', 9, PAL.outline).setWordWrapWidth(70).setAlign('center');
+    const prompt = text(this, x + w / 2, y + 76, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center');
+    const barBack = this.add.rectangle(x + 12, y + h - 9, w - 24, 6, PAL.outline).setOrigin(0, 0.5);
+    const bar = this.add.rectangle(x + 12, y + h - 9, 0, 6, PAL.sage).setOrigin(0, 0.5);
+    const worker = this.add.image(x + 28, y + 46, atlasKey('yuki'), 'idle_0').setVisible(false);
     return { id, box, plate, title, worker, prompt, dish, barBack, bar };
   }
 
@@ -187,7 +187,7 @@ export class KitchenScene extends Phaser.Scene {
 
     label(24, 86, 'INGREDIENTS', 10, PAL.outlineSoft, 0);
     INGREDIENTS.forEach((ing, i) => {
-      const y = 108 + i * 30;
+      const y = 106 + i * 26;
       const have = economy.stockOf(ing.id);
       label(24, y, ing.name, 11, PAL.outline, 0);
       label(196, y, `${have}/${economy.stockCap}`, 11, have === 0 ? PAL.terracotta : PAL.outline);
@@ -201,9 +201,9 @@ export class KitchenScene extends Phaser.Scene {
       });
     });
 
-    label(24, 300, 'UPGRADES', 10, PAL.outlineSoft, 0);
+    label(24, 318, 'UPGRADES', 10, PAL.outlineSoft, 0);
     UPGRADES.forEach((u, j) => {
-      const y = 330 + j * 52;
+      const y = 348 + j * 48;
       label(24, y - 8, u.name, 11, PAL.outline, 0);
       label(24, y + 8, u.blurb, 9, PAL.outlineSoft, 0);
       const r = economy.canBuyUpgrade(u.id);
@@ -236,7 +236,7 @@ export class KitchenScene extends Phaser.Scene {
   /** Redraw everything from the kitchen's state. Cheap: a handful of objects, set every frame. */
   private refresh(): void {
     this.fishText.setText(`fish ${economy.fish} · lv ${economy.level}`);
-    const anyMissing = kitchen.tickets.some((t) => t.status === 'waiting' && kitchen.missingFor(t.item));
+    const anyMissing = kitchen.tickets.some((t) => t.status === 'waiting' && kitchen.missingFor(t.item, t.stage));
     this.pantryLabel.setText(anyMissing ? 'pantry !' : 'pantry');
     this.pantryLabel.setColor(css(anyMissing ? PAL.lampGlow : PAL.cream));
     const tickets = kitchen.tickets;
@@ -246,8 +246,9 @@ export class KitchenScene extends Phaser.Scene {
       const t = tickets[i];
       this.showCard(card, t);
       if (!t) return;
-      const missing = t.status === 'waiting' ? kitchen.missingFor(t.item) : null;
-      const state = missing ? `out of ${ingredient(missing).name.toLowerCase()}` : t.status === 'waiting' ? 'tap to start' : t.status === 'cooking' ? 'being made' : 'on the shelf';
+      const missing = t.status === 'waiting' ? kitchen.missingFor(t.item, t.stage) : null;
+      const next = STATIONS.find((s) => s.id === kitchen.stationFor(t))!.name.toLowerCase();
+      const state = missing ? `out of ${ingredient(missing).name.toLowerCase()}` : t.status === 'waiting' ? (t.stage > 0 ? `now: ${next}` : 'tap to start') : t.status === 'cooking' ? 'being made' : 'on the shelf';
       card.note.setText(state);
       card.note.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
       card.box.setFillStyle(t.status === 'waiting' ? PAL.cream : t.status === 'cooking' ? PAL.honeyLight : PAL.sage);
@@ -288,7 +289,7 @@ export class KitchenScene extends Phaser.Scene {
         s.bar.width = s.barBack.width * jobProgress(job);
       } else {
         s.dish.setText('');
-        const missing = next ? kitchen.missingFor(next.item) : null;
+        const missing = next ? kitchen.missingFor(next.item, next.stage) : null;
         s.prompt.setText(missing ? `Out of ${ingredient(missing).name.toLowerCase()}` : next ? `Tap to start ${menuItem(next.item).name}` : station.idle);
         s.prompt.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
         s.bar.width = 0;
@@ -357,7 +358,12 @@ export class KitchenScene extends Phaser.Scene {
 
   private onReady(e: KitchenEvent): void {
     audio.chirp();
-    this.say(`${menuItem(e.item).name} is ready!`);
+    if (e.type === 'stage') {
+      // Half made: it now waits for its next station.
+      this.say(`${menuItem(e.item).name}: on to the ${STATIONS.find((s) => s.id === e.next)!.name.toLowerCase()}`);
+    } else {
+      this.say(`${menuItem(e.item).name} is ready!`);
+    }
     const view = this.stations.find((s) => s.id === e.station)!;
     this.tweens.add({ targets: view.plate, scale: 1.3, duration: 150, yoyo: true });
   }

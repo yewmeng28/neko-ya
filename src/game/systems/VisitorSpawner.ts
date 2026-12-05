@@ -1,4 +1,5 @@
 import type { Seat } from '../data/cafeLayout';
+import { menuItem } from '../data/menu';
 import { COATS, VISITOR_KINDS, visitorKind, type VisitorKind } from '../data/visitors';
 import type { Regular, Regulars } from './Regulars';
 import { visitorLimit } from './Economy';
@@ -31,9 +32,9 @@ export function chooseSeat(seats: Seat[], taken: ReadonlySet<string>, kind: Visi
   return free.reduce((best, s) => (score(s) > score(best) ? s : best));
 }
 
-/** Pick what a kind orders, weighted by how much they want each item. */
-export function chooseOrder(kind: VisitorKind, rng: Rng): string {
-  const ids = Object.keys(kind.orders);
+/** Pick what a kind orders, weighted by how much they want each item, from what is on the menu at this café level. */
+export function chooseOrder(kind: VisitorKind, rng: Rng, level = 99): string {
+  const ids = Object.keys(kind.orders).filter((id) => menuItem(id).minLevel <= level);
   return ids[pickWeighted(ids.map((id) => kind.orders[id]), rng())];
 }
 
@@ -74,9 +75,9 @@ export class VisitorSpawner {
     }
     this.timeMs = this.cfg.gapMs[0] + (this.cfg.gapMs[1] - this.cfg.gapMs[0]) * this.rng();
     if (regular && this.book) {
-      return { kind, coatId: regular.coatId, seat, order: this.book.orderFor(regular, () => chooseOrder(kind, this.rng), this.rng), regular };
+      return { kind, coatId: regular.coatId, seat, order: this.book.orderFor(regular, () => chooseOrder(kind, this.rng, level), this.rng), regular };
     }
     const coat = COATS[Math.min(COATS.length - 1, Math.floor(this.rng() * COATS.length))];
-    return { kind, coatId: coat.id, seat, order: chooseOrder(kind, this.rng) };
+    return { kind, coatId: coat.id, seat, order: chooseOrder(kind, this.rng, level) };
   }
 }

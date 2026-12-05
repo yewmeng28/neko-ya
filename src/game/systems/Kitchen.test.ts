@@ -1,40 +1,77 @@
 import { describe, expect, it } from 'vitest';
-import { MENU } from '../data/menu';
+import { MENU, menuAt } from '../data/menu';
 import { MENU_ITEMS_WITHOUT_RECIPE, RECIPES, recipeFor, STATIONS } from '../data/recipes';
 import { Kitchen, RECIPE_STATIONS_OK } from './Kitchen';
 import { Prep } from './Prep';
 
 describe('recipes', () => {
-  it('every menu item has a recipe, and every recipe a real station', () => {
+  it('every menu item has a recipe, and every stage a real station', () => {
     expect(MENU_ITEMS_WITHOUT_RECIPE).toEqual([]);
     expect(RECIPE_STATIONS_OK).toBe(true);
     expect(RECIPES.length).toBe(MENU.length);
   });
-  it('every recipe has steps, and every step does something', () => {
+  it('every stage has steps, and every step does something', () => {
     for (const r of RECIPES) {
-      expect(r.steps.length).toBeGreaterThan(0);
-      for (const s of r.steps) {
-        if (s.kind === 'tap') expect(s.taps).toBeGreaterThan(0);
-        else expect(s.ms).toBeGreaterThan(0);
+      expect(r.stages.length, r.item).toBeGreaterThan(0);
+      for (const st of r.stages) {
+        expect(st.steps.length, r.item).toBeGreaterThan(0);
+        for (const s of st.steps) {
+          if (s.kind === 'tap') expect(s.taps).toBeGreaterThan(0);
+          else expect(s.ms).toBeGreaterThan(0);
+        }
+        // A stage never ends on a wait: the player takes it out, or moves it on.
+        expect(st.steps[st.steps.length - 1].kind, r.item).toBe('tap');
       }
-      // A recipe never ends on a wait: the player takes the finished dish out.
-      expect(r.steps[r.steps.length - 1].kind).toBe('tap');
     }
   });
-  it('a dish takes a few seconds, not minutes (a quick interaction, not a simulation)', () => {
+  it('a dish takes a few seconds at each station, not minutes (a quick interaction, not a simulation)', () => {
     for (const r of RECIPES) {
-      const waits = r.steps.reduce((t, s) => t + (s.kind === 'wait' ? s.ms : 0), 0);
-      expect(waits).toBeLessThanOrEqual(6000);
+      for (const st of r.stages) {
+        const waits = st.steps.reduce((t, s) => t + (s.kind === 'wait' ? s.ms : 0), 0);
+        expect(waits, r.item).toBeLessThanOrEqual(6000);
+      }
     }
   });
   it('every station is used by some recipe', () => {
-    for (const s of STATIONS) expect(RECIPES.some((r) => r.station === s.id)).toBe(true);
+    for (const s of STATIONS) expect(RECIPES.some((r) => r.stages.some((st) => st.station === s.id)), s.id).toBe(true);
+  });
+  it('food, drinks and snacks are prepared differently: each category has its own tools', () => {
+    const kindOf = (id: string) => STATIONS.find((s) => s.id === id)!.kind;
+    for (const m of MENU) {
+      const kinds = recipeFor(m.id).stages.map((st) => kindOf(st.station));
+      expect(kinds, `${m.id} uses a ${m.category} tool`).toContain(m.category);
+      // only a combination (several stations) may borrow another kind of tool
+      if (kinds.length === 1) expect(kinds[0], m.id).toBe(m.category);
+    }
+    // ...and each category's dishes involve different actions
+    const actions = (cat: string) => new Set(MENU.filter((m) => m.category === cat).flatMap((m) => recipeFor(m.id).stages.flatMap((st) => st.steps.map((s) => s.action))));
+    expect(actions('food').has('slice')).toBe(true);
+    expect(actions('food').has('sear')).toBe(true);
+    expect(actions('drink').has('warm') || actions('drink').has('steep')).toBe(true);
+    expect(actions('drink').has('blend')).toBe(true);
+    expect(actions('snack').has('bake')).toBe(true);
+    expect(actions('food').has('blend')).toBe(false);
+    expect(actions('drink').has('slice')).toBe(false);
+  });
+  it('there are dishes that combine ingredients and preparations, in every category that has them', () => {
+    const combos = RECIPES.filter((r) => r.uses.length > 1 || r.stages.length > 1);
+    expect(combos.length).toBeGreaterThanOrEqual(5);
+    expect(combos.some((r) => r.stages.length > 1 && MENU.find((m) => m.id === r.item)!.category === 'food')).toBe(true);
+    expect(combos.some((r) => r.stages.length > 1 && MENU.find((m) => m.id === r.item)!.category === 'drink')).toBe(true);
+    expect(combos.some((r) => r.uses.length > 1)).toBe(true);
+  });
+  it('the menu grows with the café: every level adds dishes, and level 1 has some of each kind', () => {
+    for (const cat of ['food', 'drink', 'snack'] as const) expect(MENU.some((m) => m.category === cat && m.minLevel === 1), cat).toBe(true);
+    expect(MENU.some((m) => m.minLevel === 2)).toBe(true);
+    expect(MENU.some((m) => m.minLevel === 3)).toBe(true);
+    expect(menuAt(1).length).toBeLessThan(menuAt(3).length);
+    expect(menuAt(3).length).toBe(MENU.length);
   });
 });
 
 describe('Prep', () => {
   it('slicing takes the right number of taps, then it is done', () => {
-    const p = new Prep(recipeFor('tuna'));
+    const p = new Prep(recipeFor('tuna').stages[0]);
     for (let i = 0; i < 3; i++) expect(p.tap().stepDone).toBe(false);
     expect(p.done).toBe(false);
     expect(p.tap().stepDone).toBe(true);
@@ -42,7 +79,7 @@ describe('Prep', () => {
     expect(p.progress).toBe(1);
   });
   it('tapping while it waits changes nothing (it cannot be spoiled)', () => {
-    const p = new Prep(recipeFor('milk'));
+    const p = new Prep(recipeFor('milk').stages[0]);
     p.tap(); // pour
     expect(p.wantsTap).toBe(false);
     for (let i = 0; i < 20; i++) expect(p.tap().counted).toBe(false);
@@ -54,14 +91,14 @@ describe('Prep', () => {
     expect(p.done).toBe(true);
   });
   it('time does not pass during a tap step, and taps do not do anything once it is done', () => {
-    const p = new Prep(recipeFor('tuna'));
+    const p = new Prep(recipeFor('tuna').stages[0]);
     p.update(1e6);
     expect(p.progress).toBe(0);
     for (let i = 0; i < 4; i++) p.tap();
     expect(p.tap().counted).toBe(false);
   });
   it('progress only goes up, from 0 to 1', () => {
-    const p = new Prep(recipeFor('taiyaki'));
+    const p = new Prep(recipeFor('taiyaki').stages[0]);
     let last = -1;
     for (let i = 0; i < 400 && !p.done; i++) {
       p.update(50);
@@ -236,5 +273,94 @@ describe('cooking from the pantry', () => {
     const t = k.staffTake('yuki', ['pot', 'kettle'], 8000, 3000);
     expect(t?.item).toBe('tea'); // the milk order has to wait
     expect(e.stockOf('catnip')).toBe(3);
+  });
+});
+
+describe('a dish made at several stations', () => {
+  const finishStage = (k: Kitchen, id: number) => {
+    const r = k.start(id);
+    if (!r.ok) throw new Error(r.reason);
+    const events: ReturnType<Kitchen['update']> = [];
+    for (let i = 0; i < 600 && k.ticket(id)?.status === 'cooking'; i++) {
+      events.push(...k.update(50));
+      events.push(...k.tap(r.station).events);
+    }
+    return events;
+  };
+
+  it('moves from station to station, one stage at a time, and only then goes to the shelf', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'milk-tea', 'grey');
+    expect(k.stationFor(k.ticket(1)!)).toBe('kettle');
+    const first = finishStage(k, 1);
+    expect(first).toEqual([{ type: 'stage', station: 'kettle', ticketId: 1, item: 'milk-tea', next: 'pot' }]);
+    expect(k.ticket(1)).toMatchObject({ status: 'waiting', stage: 1 });
+    expect(k.hasDishFor(1)).toBe(false); // half made: not on the shelf yet
+    expect(k.nextFor('kettle')).toBeUndefined();
+    expect(k.nextFor('pot')?.id).toBe(1);
+    const second = finishStage(k, 1);
+    expect(second).toEqual([{ type: 'ready', station: 'pot', ticketId: 1, item: 'milk-tea' }]);
+    expect(k.hasDishFor(1)).toBe(true);
+  });
+  it('a half-made dish waits for its next station for as long as it takes, and the first station is free again', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'seared-salmon', 'grey');
+    k.addTicket(2, 'tuna', 'grey');
+    finishStage(k, 1); // sliced
+    expect(k.jobs.board).toBeNull();
+    expect(k.start(2).ok).toBe(true); // the board is free for the next order while the first waits for the grill
+    for (let i = 0; i < 5000; i++) k.update(100);
+    expect(k.ticket(1)).toMatchObject({ status: 'waiting', stage: 1 });
+  });
+  it('the second station can be busy: the half-made dish waits its turn', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'seared-salmon', 'grey');
+    k.addTicket(2, 'chicken-skewer', 'grey');
+    finishStage(k, 1);
+    finishStage(k, 2);
+    expect(k.start(1).ok).toBe(true); // grill
+    expect(k.start(2)).toEqual({ ok: false, reason: 'busy' });
+  });
+  it('ingredients are taken once, when the first stage starts, and a half-made dish needs no more', async () => {
+    const { Economy } = await import('./Economy');
+    const e = new Economy();
+    const k = new Kitchen(e);
+    k.addTicket(1, 'rice-bowl', 'grey'); // salmon + rice
+    const salmon = e.stockOf('salmon');
+    const rice = e.stockOf('rice');
+    finishStage(k, 1);
+    expect(e.stockOf('salmon')).toBe(salmon - 1);
+    expect(e.stockOf('rice')).toBe(rice - 1);
+    e.state.stock.salmon = 0;
+    e.state.stock.rice = 0;
+    expect(k.missingFor('rice-bowl', 1)).toBeNull();
+    expect(k.start(1).ok).toBe(true); // the second stage does not need to buy anything
+  });
+  it('a combination dish needs everything in it before it starts', async () => {
+    const { Economy } = await import('./Economy');
+    const e = new Economy();
+    e.state.stock.rice = 0;
+    const k = new Kitchen(e);
+    k.addTicket(1, 'rice-bowl', 'grey');
+    expect(k.start(1)).toEqual({ ok: false, reason: 'out-of-stock', missing: 'rice' });
+    expect(e.stockOf('salmon')).toBe(4); // nothing was used
+  });
+  it('every dish can be made from start to finish, in every case', () => {
+    for (const m of MENU) {
+      const k = new Kitchen();
+      k.addTicket(1, m.id, 'grey');
+      const stages = recipeFor(m.id).stages.length;
+      for (let i = 0; i < stages; i++) finishStage(k, 1);
+      expect(k.hasDishFor(1), m.id).toBe(true);
+    }
+  });
+  it('cancelling a half-made dish clears it', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'seared-salmon', 'grey');
+    finishStage(k, 1);
+    k.start(1);
+    k.cancel(1);
+    expect(k.tickets).toEqual([]);
+    expect(k.jobs.grill).toBeNull();
   });
 });

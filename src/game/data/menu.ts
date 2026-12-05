@@ -1,6 +1,6 @@
 /**
- * The café's menu: six cat-safe items to begin with. Anything a cat shouldn't eat is never here.
- * Recipes (what the kitchen does to make each one) arrive with the kitchen screen in Phase 4.
+ * The café's menu. Everything on it is cat-safe: nothing a cat shouldn't eat is ever served. Food, drinks and snacks are
+ * prepared differently (see data/recipes.ts), and dishes unlock as the café grows.
  */
 export type MenuCategory = 'food' | 'drink' | 'snack';
 
@@ -8,17 +8,23 @@ export interface MenuItem {
   id: string;
   name: string;
   category: MenuCategory;
-  /** A short thought-bubble word, drawn over a visitor's head until recipe icons exist. */
-  glyph: string;
+  /** The café level at which it goes on the menu (visitors only order what is on it). */
+  minLevel: number;
 }
 
 export const MENU: MenuItem[] = [
-  { id: 'tuna', name: 'Tuna Tartare', category: 'food', glyph: 'tuna' },
-  { id: 'salmon', name: 'Salmon Bites', category: 'food', glyph: 'salmon' },
-  { id: 'chicken', name: 'Chicken Morsels', category: 'food', glyph: 'chicken' },
-  { id: 'milk', name: 'Warm Milk', category: 'drink', glyph: 'milk' },
-  { id: 'tea', name: 'Catnip Tea', category: 'drink', glyph: 'tea' },
-  { id: 'taiyaki', name: 'Fish Taiyaki', category: 'snack', glyph: 'taiyaki' },
+  { id: 'tuna', name: 'Tuna Tartare', category: 'food', minLevel: 1 },
+  { id: 'salmon', name: 'Salmon Bites', category: 'food', minLevel: 1 },
+  { id: 'chicken', name: 'Chicken Morsels', category: 'food', minLevel: 1 },
+  { id: 'milk', name: 'Warm Milk', category: 'drink', minLevel: 1 },
+  { id: 'tea', name: 'Catnip Tea', category: 'drink', minLevel: 1 },
+  { id: 'taiyaki', name: 'Fish Taiyaki', category: 'snack', minLevel: 1 },
+  { id: 'seared-salmon', name: 'Seared Salmon', category: 'food', minLevel: 2 },
+  { id: 'chicken-skewer', name: 'Chicken Skewer', category: 'food', minLevel: 2 },
+  { id: 'milk-tea', name: 'Catnip Milk Tea', category: 'drink', minLevel: 2 },
+  { id: 'broth', name: 'Salmon Broth', category: 'drink', minLevel: 3 },
+  { id: 'rice-bowl', name: 'Salmon Rice Bowl', category: 'food', minLevel: 3 },
+  { id: 'smoothie', name: 'Cat-grass Smoothie', category: 'drink', minLevel: 3 },
 ];
 
 const byId = new Map(MENU.map((m) => [m.id, m]));
@@ -28,3 +34,6 @@ export function menuItem(id: string): MenuItem {
   if (!item) throw new Error(`Unknown menu item "${id}"`);
   return item;
 }
+
+/** What is on the menu at a café level. */
+export const menuAt = (level: number): MenuItem[] => MENU.filter((m) => m.minLevel <= level);

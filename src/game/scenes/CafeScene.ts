@@ -184,7 +184,7 @@ export class CafeScene extends Phaser.Scene {
     const needs = TUNING.needs;
     // The kitchen's own clock (dishes the staff are making finish in the café too) and who is on duty.
     for (const e of kitchen.update(this.transitioning ? 0 : dt)) {
-      if (e.type === 'ready') audio.chirp();
+      if (e.type === 'ready' || e.type === 'stage') audio.chirp();
     }
     const directives = staff.update(
       kitchen,
@@ -506,7 +506,7 @@ export class CafeScene extends Phaser.Scene {
       if (regulars.hearts(r) > before) this.toast(`${r.name} is fonder of the café!`);
       if (regulars.canAdopt(r.id, economy.level, CATS.length).ok && before < regulars.hearts(r)) this.toast(`${r.name} would love to stay! (open "cats")`);
     } else if (regulars.rememberable(mood)) {
-      const r = regulars.remember(v.kind, vc.coatId, mood);
+      const r = regulars.remember(v.kind, vc.coatId, mood, Math.random, economy.level);
       this.toast(`${r.name} says they will be back!`);
     }
   }

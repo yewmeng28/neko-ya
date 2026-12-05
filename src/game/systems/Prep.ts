@@ -1,4 +1,4 @@
-import type { Recipe, Sound, Step } from '../data/recipes';
+import type { Sound, Step } from '../data/recipes';
 
 /** What happened because of a tap. */
 export interface TapResult {
@@ -11,7 +11,7 @@ export interface TapResult {
 }
 
 /**
- * One dish being made: the recipe's steps in order. Tapping during a `tap` step counts towards it; a `wait` step
+ * One stage of a dish being made at a station: its steps in order. Tapping during a `tap` step counts towards it; a `wait` step
  * passes by itself with time. Tapping at the wrong moment does nothing at all (it never spoils the dish).
  * Pure, and time only passes in `update`.
  */
@@ -20,7 +20,7 @@ export class Prep {
   private taps = 0;
   private waitedMs = 0;
 
-  constructor(readonly recipe: Recipe) {}
+  constructor(readonly recipe: { steps: Step[] }) {}
 
   get done(): boolean {
     return this.stepIndex >= this.recipe.steps.length;

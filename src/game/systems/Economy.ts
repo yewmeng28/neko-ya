@@ -2,6 +2,7 @@ import { BASE_STOCK_CAP, ingredient, startingStock } from '../data/ingredients';
 import { recipeFor } from '../data/recipes';
 import { UPGRADES, upgrade, type Upgrade } from '../data/upgrades';
 import { VISITOR_KINDS } from '../data/visitors';
+import { MENU } from '../data/menu';
 import { TUNING, type EconomyConfig } from '../tuning';
 
 /** Everything the player has: fish, experience, what is on the pantry shelves, and what has been bought. Plain data (it is saved). */
@@ -36,6 +37,7 @@ export function visitorLimit(level: number, cfg: EconomyConfig = TUNING.economy)
 export function unlocksAt(level: number, cfg: EconomyConfig = TUNING.economy): string[] {
   const out: string[] = [];
   for (const k of VISITOR_KINDS) if (k.minLevel === level) out.push(`${k.name}s may visit`);
+  for (const m of MENU) if (m.minLevel === level && level > 1) out.push(`${m.name} on the menu`);
   if (level > 1 && visitorLimit(level, cfg) > visitorLimit(level - 1, cfg)) out.push(`room for ${visitorLimit(level, cfg)} cats`);
   for (const u of UPGRADES) if (u.minLevel === level && level > 1) out.push(`${u.name} for sale`);
   return out;

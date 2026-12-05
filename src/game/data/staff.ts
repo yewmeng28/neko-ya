@@ -22,7 +22,7 @@ export const STAFF: StaffRole[] = [
   {
     catId: 'yuki',
     role: 'Barista',
-    stations: ['pot', 'kettle'],
+    stations: ['pot', 'kettle', 'mixer'],
     trialHearts: 2,
     skilledHearts: 4,
     post: BARISTA_POST,

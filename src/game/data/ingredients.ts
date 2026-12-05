@@ -19,6 +19,8 @@ export const INGREDIENTS: Ingredient[] = [
   { id: 'milk', name: 'Lactose-free milk', price: 2, portions: 4, start: 4 },
   { id: 'catnip', name: 'Catnip leaves', price: 2, portions: 4, start: 4 },
   { id: 'batter', name: 'Taiyaki batter', price: 2, portions: 4, start: 4 },
+  { id: 'rice', name: 'Rice', price: 2, portions: 4, start: 4 },
+  { id: 'catgrass', name: 'Cat-grass', price: 3, portions: 4, start: 4 },
 ];
 
 const byId = new Map(INGREDIENTS.map((i) => [i.id, i]));

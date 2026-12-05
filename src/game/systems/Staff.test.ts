@@ -5,7 +5,8 @@ import { dishMs, dutyLabel, levelFor, StaffDuty, StaffSystem } from './Staff';
 import { BARISTA_POST, MOCHI_START, OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { NEUTRAL_TRAITS } from '../data/cats';
 import { STAFF, staffRole } from '../data/staff';
-import { RECIPES } from '../data/recipes';
+import { recipeFor } from '../data/recipes';
+import { MENU } from '../data/menu';
 import { TUNING } from '../tuning';
 
 const yuki = staffRole('yuki')!;
@@ -13,10 +14,12 @@ const cfg = TUNING.staff;
 const HEARTS = (n: number) => n * TUNING.friendship.pointsPerHeart;
 
 describe('roles', () => {
-  it('the barista makes drinks only, and can make every drink on the menu', () => {
-    const drinks = RECIPES.filter((r) => r.station === 'pot' || r.station === 'kettle').map((r) => r.item);
-    expect(drinks.sort()).toEqual(['milk', 'tea']);
-    for (const s of yuki.stations) expect(['pot', 'kettle']).toContain(s);
+  it('the barista works the drink stations only, and can make every drink on the menu from start to finish', () => {
+    for (const s of yuki.stations) expect(['pot', 'kettle', 'mixer']).toContain(s);
+    const drinks = MENU.filter((m) => m.category === 'drink').map((m) => m.id);
+    for (const d of drinks) for (const st of recipeFor(d).stages) expect(yuki.stations, d).toContain(st.station);
+    // food and snacks are never hers
+    for (const m of MENU.filter((m) => m.category !== 'drink')) expect(recipeFor(m.id).stages.some((st) => !yuki.stations.includes(st.station)), m.id).toBe(true);
   });
   it('trust unlocks work: nothing, then a trial, then skilled', () => {
     expect(levelFor(0, yuki)).toBe('none');

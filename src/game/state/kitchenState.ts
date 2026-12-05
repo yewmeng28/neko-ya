@@ -1,4 +1,4 @@
-import { Kitchen } from '../systems/Kitchen';
+import { Kitchen, emptyJobs } from '../systems/Kitchen';
 import { economy } from './economyState';
 
 /**
@@ -10,5 +10,5 @@ export const kitchen = new Kitchen(economy); // it cooks from the café's pantry
 /** An empty kitchen (tests, and a future "reset game"). */
 export function resetKitchen(): void {
   kitchen.tickets = [];
-  kitchen.jobs = { board: null, pot: null, kettle: null, iron: null };
+  kitchen.jobs = emptyJobs();
 }

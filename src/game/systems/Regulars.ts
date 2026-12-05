@@ -69,13 +69,13 @@ export class Regulars {
   }
 
   /** Remember a stranger who had a lovely visit: give them a name and a favourite dish. */
-  remember(kind: VisitorKind, coatId: string, mood: number, rng: Rng = Math.random): Regular {
+  remember(kind: VisitorKind, coatId: string, mood: number, rng: Rng = Math.random, level = 99): Regular {
     const used = new Set([...this.state.regulars, ...this.state.adopted, ...CATS].map((c) => c.name));
     const free = CAT_NAMES.filter((n) => !used.has(n));
     const base = free.length ? free[Math.min(free.length - 1, Math.floor(rng() * free.length))] : CAT_NAMES[Math.floor(rng() * CAT_NAMES.length)];
     let name = base;
     for (let n = 2; used.has(name); n++) name = `${base} ${n}`;
-    const items = Object.keys(kind.orders);
+    const items = Object.keys(kind.orders).filter((id) => menuItem(id).minLevel <= level); // a favourite the café can already make
     const favourite = items[pickWeighted(items.map((i) => kind.orders[i]), rng())];
     const r: Regular = { id: `reg-${this.state.regulars.length + this.state.adopted.length + 1}-${name.toLowerCase().replace(/\W+/g, '')}`, name, kindId: kind.id, coatId, favourite, visits: 1, trust: this.cfg.trustPerVisit + mood };
     this.state.regulars.push(r);
