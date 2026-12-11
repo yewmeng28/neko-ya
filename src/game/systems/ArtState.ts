@@ -27,6 +27,8 @@ export interface ArtState {
   progress: number;
   /** A staff cat is making it: nobody taps, so the animation plays the taps itself. */
   auto: boolean;
+  /** Remaining fraction (1..0) on a timed tap step, or null when untimed. */
+  timeoutLeft: number | null;
 }
 
 /** Which step a fraction (0..1) of a stage falls in, with steps weighted equally, and how far through that step. */
@@ -46,13 +48,13 @@ export function artStateOf(job: Job | null, item: string, stage: number): ArtSta
     const taps = step.kind === 'tap' ? step.taps : 0;
     return {
       item, stage, action: step.action, kind: step.kind, stepIndex: index, stepCount: steps.length, isLast: index === steps.length - 1,
-      tapsDone: taps ? Math.min(taps, Math.floor(local * taps) + 1) : 0, taps, stepProgress: local, progress: jobProgress(job), auto: true,
+      tapsDone: taps ? Math.min(taps, Math.floor(local * taps) + 1) : 0, taps, stepProgress: local, progress: jobProgress(job), auto: true, timeoutLeft: null,
     };
   }
   const step = job.prep.step;
   if (!step) return null;
   return {
     item, stage, action: step.action, kind: step.kind, stepIndex: job.prep.index, stepCount: steps.length, isLast: job.prep.index === steps.length - 1,
-    tapsDone: job.prep.tapsDone, taps: step.kind === 'tap' ? step.taps : 0, stepProgress: job.prep.stepProgress, progress: job.prep.progress, auto: false,
+    tapsDone: job.prep.tapsDone, taps: step.kind === 'tap' ? step.taps : 0, stepProgress: job.prep.stepProgress, progress: job.prep.progress, auto: false, timeoutLeft: job.prep.timeoutLeft,
   };
 }

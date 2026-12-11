@@ -364,3 +364,41 @@ describe('a dish made at several stations', () => {
     expect(k.jobs.grill).toBeNull();
   });
 });
+
+describe('timed kitchen steps', () => {
+  it('milk repeats warming if the player does not pour out while steaming', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'milk', 'grey');
+    k.start(1);
+    k.tap('pot'); // pour into pot -> step 1 (Warming...)
+    k.update(2500); // done warming -> step 2 (Steaming! Tap to pour out)
+    expect(k.jobs.pot?.prep.index).toBe(2);
+    expect(k.jobs.pot?.prep.timeoutLeft).toBe(1);
+    const events = k.update(4500); // missed the window
+    expect(events).toEqual([expect.objectContaining({ type: 'expired', station: 'pot', kind: 'repeat' })]);
+    expect(k.jobs.pot?.prep.index).toBe(1); // back to Warming...
+    expect(k.hasDishFor(1)).toBe(false);
+  });
+
+  it('taiyaki restarts from the beginning if the player does not flip or take out in time', () => {
+    const k = new Kitchen();
+    k.addTicket(1, 'taiyaki', 'grey');
+    k.start(1);
+    k.tap('iron'); // press batter -> step 1 (Baking...)
+    k.update(2500); // done baking -> step 2 (Tap to flip!)
+    expect(k.jobs.iron?.prep.index).toBe(2);
+    const burn1 = k.update(3500);
+    expect(burn1).toEqual([expect.objectContaining({ type: 'expired', station: 'iron', kind: 'restart' })]);
+    expect(k.jobs.iron?.prep.index).toBe(0); // restarted fresh
+
+    // Now flip in time, bake second side, and miss takeout
+    k.tap('iron');
+    k.update(2500);
+    k.tap('iron'); // flip!
+    k.update(2000); // done baking -> step 4 (Golden! Tap to take out)
+    expect(k.jobs.iron?.prep.index).toBe(4);
+    const burn2 = k.update(3500);
+    expect(burn2).toEqual([expect.objectContaining({ type: 'expired', station: 'iron', kind: 'restart' })]);
+    expect(k.jobs.iron?.prep.index).toBe(0);
+  });
+});

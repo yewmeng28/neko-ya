@@ -323,7 +323,14 @@ export class KitchenScene extends Phaser.Scene {
           s.prompt.setColor(css(job.prep.wantsTap ? PAL.terracotta : PAL.outline));
           s.box.setFillStyle(job.prep.wantsTap ? PAL.cream : PAL.creamShade);
         }
-        s.bar.width = s.barBack.width * jobProgress(job);
+        const left = !w ? job.prep.timeoutLeft : null;
+        if (left !== null) {
+          s.bar.setFillStyle(PAL.terracotta);
+          s.bar.width = s.barBack.width * left;
+        } else {
+          s.bar.setFillStyle(PAL.sage);
+          s.bar.width = s.barBack.width * jobProgress(job);
+        }
       } else {
         s.title.setText(station.name);
         const missing = next ? kitchen.missingFor(next.item, next.stage) : null;
@@ -397,6 +404,11 @@ export class KitchenScene extends Phaser.Scene {
   }
 
   private onReady(e: KitchenEvent): void {
+    if (e.type === 'expired') {
+      audio.pour();
+      this.say(e.message);
+      return;
+    }
     audio.chirp();
     if (e.type === 'stage') {
       // Half made: it now waits for its next station.

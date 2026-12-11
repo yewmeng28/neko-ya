@@ -16,8 +16,15 @@ export type Sound = 'slice' | 'pour' | 'press';
 /** What the player is doing (or the station is doing) in a step: this is what the kitchen animates. */
 export type Action = 'slice' | 'lay' | 'sear' | 'flip' | 'takeout' | 'pour' | 'add' | 'warm' | 'steep' | 'simmer' | 'whisk' | 'blend' | 'scoop' | 'press' | 'bake';
 
+/** Optional window for a tap step: if the player does not tap in time, repeat the previous step or restart the stage. */
+export interface StepTimeout {
+  ms: number;
+  onExpire: 'repeat' | 'restart';
+  message: string;
+}
+
 export type Step =
-  | { kind: 'tap'; /** What to do, shown on the station. */ prompt: string; taps: number; sound: Sound; action: Action }
+  | { kind: 'tap'; /** What to do, shown on the station. */ prompt: string; taps: number; sound: Sound; action: Action; timeout?: StepTimeout }
   | { kind: 'wait'; /** What is happening while it does. */ prompt: string; ms: number; action: Action };
 
 /** One station's part in making a dish. */
@@ -53,7 +60,7 @@ export const STATIONS: Station[] = [
   { id: 'iron', name: 'Taiyaki iron', idle: 'ready to bake', kind: 'snack' },
 ];
 
-const tap = (prompt: string, action: Action, sound: Sound, taps = 1): Step => ({ kind: 'tap', prompt, taps, sound, action });
+const tap = (prompt: string, action: Action, sound: Sound, taps = 1, timeout?: StepTimeout): Step => (timeout ? { kind: 'tap', prompt, taps, sound, action, timeout } : { kind: 'tap', prompt, taps, sound, action });
 const wait = (prompt: string, action: Action, ms: number): Step => ({ kind: 'wait', prompt, ms, action });
 
 const slice = (taps: number, prompt = 'Tap to slice!'): Stage => ({ station: 'board', steps: [tap(prompt, 'slice', 'slice', taps)] });
@@ -82,7 +89,16 @@ export const RECIPES: Recipe[] = [
   {
     item: 'milk',
     uses: ['milk'],
-    stages: [{ station: 'pot', steps: [tap('Tap to pour', 'pour', 'pour'), wait('Warming...', 'warm', 2500), tap('Steaming! Tap to pour out', 'pour', 'pour')] }],
+    stages: [
+      {
+        station: 'pot',
+        steps: [
+          tap('Tap to pour', 'pour', 'pour'),
+          wait('Warming...', 'warm', 2500),
+          tap('Steaming! Tap to pour out', 'pour', 'pour', 1, { ms: 4500, onExpire: 'repeat', message: 'Milk cooled down — warming again!' }),
+        ],
+      },
+    ],
   },
   {
     item: 'tea',
@@ -112,7 +128,18 @@ export const RECIPES: Recipe[] = [
   {
     item: 'taiyaki',
     uses: ['batter', 'tuna'],
-    stages: [{ station: 'iron', steps: [tap('Tap to press the batter', 'press', 'press'), wait('Baking...', 'bake', 2500), tap('Tap to flip!', 'flip', 'press'), wait('Baking...', 'bake', 2000), tap('Golden! Tap to take out', 'takeout', 'press')] }],
+    stages: [
+      {
+        station: 'iron',
+        steps: [
+          tap('Tap to press the batter', 'press', 'press'),
+          wait('Baking...', 'bake', 2500),
+          tap('Tap to flip!', 'flip', 'press', 1, { ms: 3500, onExpire: 'restart', message: 'Taiyaki burnt! Starting fresh.' }),
+          wait('Baking...', 'bake', 2000),
+          tap('Golden! Tap to take out', 'takeout', 'press', 1, { ms: 3500, onExpire: 'restart', message: 'Taiyaki over-baked! Starting fresh.' }),
+        ],
+      },
+    ],
   },
 ];
 

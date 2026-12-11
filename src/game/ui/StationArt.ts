@@ -508,6 +508,13 @@ class VesselArt extends Art {
           this.scene.tweens.add({ targets: b, y: b.y - 6, scale: 1.8, alpha: 0, duration: 420, onComplete: () => b.destroy() });
         }
       }
+    } else if (s && s.item === 'milk' && s.action === 'pour' && s.stepIndex > 0) {
+      // Milk is steaming and waiting to be poured out before it cools down!
+      if (this.emit > 220) {
+        this.emit = 0;
+        const x = this.vx + Phaser.Math.Between(-18, 18);
+        this.puff(x, this.rimY() - 2, PAL.cream, 3.5);
+      }
     }
     // Leaves and blades bob on the surface.
     for (const f of this.floaters) {
@@ -597,10 +604,11 @@ class IronArt extends Art {
     this.clock += dt;
     this.emit += dt;
     const baking = !!s && s.action === 'bake';
-    this.glow.setAlpha(baking ? 0.35 + 0.2 * Math.sin(this.clock / 160) : 0);
-    if (baking && !this.busy && this.emit > 320) {
+    const urgent = !!s && s.timeoutLeft !== null;
+    this.glow.setAlpha(urgent ? 0.5 + 0.35 * Math.sin(this.clock / 90) : baking ? 0.35 + 0.2 * Math.sin(this.clock / 160) : 0);
+    if ((baking || urgent) && !this.busy && this.emit > (urgent ? 200 : 320)) {
       this.emit = 0;
-      this.puff(this.cx + Phaser.Math.Between(-26, 26), this.baseY - 26, PAL.cream, 3);
+      this.puff(this.cx + Phaser.Math.Between(-26, 26), this.baseY - 26, urgent && (s.timeoutLeft ?? 1) < 0.4 ? PAL.steel : PAL.cream, 3);
     }
   }
 }

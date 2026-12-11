@@ -33,7 +33,9 @@ export type KitchenEvent =
   /** A dish is finished and on the shelf. */
   | { type: 'ready'; station: StationId; ticketId: number; item: string }
   /** One stage of a dish is done; it now waits for its next station. */
-  | { type: 'stage'; station: StationId; ticketId: number; item: string; next: StationId };
+  | { type: 'stage'; station: StationId; ticketId: number; item: string; next: StationId }
+  /** A timed tap step expired: repeated the previous step (e.g. milk) or restarted the stage (e.g. taiyaki). */
+  | { type: 'expired'; station: StationId; ticketId: number; item: string; kind: 'repeat' | 'restart'; message: string };
 
 /** What the kitchen cooks from: it asks what a dish is missing, and uses ingredients up. (The Economy is one.) */
 export interface Pantry {
@@ -110,8 +112,15 @@ export class Kitchen {
     for (const t of this.tickets) if (t.status === 'waiting') t.waitedMs += dtMs;
     for (const s of STATIONS) {
       const job = this.jobs[s.id];
-      if (job?.staff) job.staff.remainingMs -= dtMs;
-      else job?.prep.update(dtMs);
+      if (job?.staff) {
+        job.staff.remainingMs -= dtMs;
+      } else if (job) {
+        const exp = job.prep.update(dtMs);
+        if (exp) {
+          const t = this.ticket(job.ticketId);
+          events.push({ type: 'expired', station: s.id, ticketId: job.ticketId, item: t?.item ?? '', kind: exp.kind, message: exp.message });
+        }
+      }
       events.push(...this.finish(s.id));
     }
     return events;
