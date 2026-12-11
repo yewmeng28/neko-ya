@@ -30,7 +30,7 @@ describe('the guide', () => {
   });
   it('covers every part of the game', () => {
     const text = GUIDE.map((p) => `${p.title} ${p.body.join(' ')}`).join(' ').toLowerCase();
-    for (const topic of ['pet', 'treat', 'wand', 'visitor', 'kitchen', 'counter', 'staff', 'barista', 'fish', 'level', 'furniture', 'adopt', 'regular', 'saves', 'heart']) {
+    for (const topic of ['pet', 'treat', 'wand', 'visitor', 'kitchen', 'counter', 'staff', 'barista', 'host', 'runner', 'timed', 'volume', 'fish', 'level', 'furniture', 'adopt', 'regular', 'saves', 'heart']) {
       expect(text, topic).toContain(topic);
     }
   });

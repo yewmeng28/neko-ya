@@ -13,7 +13,7 @@ export const GUIDE: GuidePage[] = [
     title: 'Welcome to Neko-ya',
     body: [
       'A little café for cats. Neighbourhood cats drop in for a bite, and three cats live here: Mochi, Yuki and Kuro.',
-      'There is no rush and nothing can go wrong. Cats never leave unhappy, and nothing is ever lost by taking your time.',
+      'There is no rush. Guests never leave unhappy, and nothing is lost by taking your time. Only two dishes in the kitchen are timed, and if you miss one you simply try again.',
       'Your progress saves by itself.',
     ],
   },
@@ -29,37 +29,39 @@ export const GUIDE: GuidePage[] = [
     title: 'Visitors and orders',
     body: [
       'Cats arrive, pick a seat that suits them and show a thought bubble with what they would like.',
-      'They wait happily and never leave on their own. A seat they like, and the dish they ordered, means a bigger gift of fish.',
+      'They wait happily and never leave on their own. A seat they like, the dish they ordered, a pet and other cats nearby all make them happier, and a happier cat leaves a bigger gift of fish.',
+      'Tap a seated visitor who is not being served to give them a gentle pet. Strays are shy the first time.',
     ],
   },
   {
     title: 'The kitchen',
     body: [
       'Tap the counter to go into the kitchen. Tap an order, then its station: food is sliced and seared, drinks are warmed, steeped or blended, snacks are baked.',
-      'Some dishes are combinations that visit two stations. There are no timers, and a half-made dish waits for you.',
-      'Finished dishes wait on the serving shelf.',
-      'Back in the café, tap the waiting cat to serve them.',
+      'Some dishes are combinations that visit two stations, and a half-made dish waits for you.',
+      'Two steps are timed, so watch the bar: steaming milk cools if you do not pour it out, and taiyaki starts again if you miss the flip or the take-out. Staff are never timed.',
+      'Finished dishes wait on the serving shelf. Back in the café, tap the waiting cat to serve them.',
     ],
   },
   {
     title: 'Staff',
     body: [
-      'Yuki can be your barista once she trusts you (2 hearts for a trial, 4 for skilled). She brews drinks while you do the rest.',
-      'She gets tired and hungry like any cat, so she rests and eats, then returns. Look after her.',
-      'Open her profile and tap "wardrobe" to buy hats and an apron, bandana or bow tie for the staff.',
+      'Cats you have won over can work for you: Yuki as barista (she brews drinks), Mochi as host (he cheers arriving guests) and Kuro as runner (he carries ready dishes to the waiting cats). 2 hearts for a trial shift, 4 for skilled.',
+      'They tire and get hungry like any cat, so they rest and eat, then return. You can buy them training in the "pantry".',
+      'Open a staff cat\'s profile and tap "wardrobe" for hats, an apron, a bandana or a bow tie.',
     ],
   },
   {
     title: 'Fish and the pantry',
     body: [
       'Visitors leave fish as gifts. Dishes use ingredients: open the "pantry" in the kitchen to restock and buy upgrades.',
-      'If you run out of fish, a portion is on the house. Serving visitors raises the café level, which brings room for more cats and new kinds of visitor.',
+      'Upgrades there include bigger shelves and training for your staff. If you run out of fish, a portion is on the house.',
+      'Serving visitors raises the café level, which brings room for more cats, new kinds of visitor and new dishes.',
     ],
   },
   {
     title: 'Decorating',
     body: [
-      'Tap "decorate", then a spot, to place, lift or buy furniture: cushions, igloos, perches, tables and more.',
+      'Tap "decorate", then a spot, to place, lift or buy furniture: cushions, igloos, perches, tables, a cat tree, a scratching post and more.',
       'Cats have tastes. Strays like igloos and quiet corners, kittens high perches, elders soft cushions, fancy cats the raised shelf.',
       'The residents hop onto furniture they like too.',
     ],
@@ -69,6 +71,13 @@ export const GUIDE: GuidePage[] = [
     body: [
       'A visitor who has a lovely time may be remembered by name and return. Serve their favourite dish to win their trust faster.',
       'Open "cats" to see everyone. Once a regular is fond enough, and the café has room, you can "invite to stay" and they become a resident.',
+    ],
+  },
+  {
+    title: 'Sound and settings',
+    body: [
+      'Tap the gear at the top-left of the café to set the volume of the café music, the ambience and the cat sounds, or to mute everything. Your choices are remembered.',
+      'The same screen can reset the café to the very start. It asks you twice, and it cannot be undone.',
     ],
   },
   {
