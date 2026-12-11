@@ -3,6 +3,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
 import { openAccount } from '../../ui/account';
 import { GuidePanel } from '../ui/GuidePanel';
+import { applyDevFlags } from '../debug/devFlags';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -65,6 +66,8 @@ export class MainMenuScene extends Phaser.Scene {
     this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0 && !this.guide.isOpen) this.scene.start('Cafe');
     });
+
+    applyDevFlags(); // dev only: ?hearts, ?fish, ?level, ?regular (see debug/devFlags.ts)
 
     // Dev shortcut: /?scene=Cafe, Play, Kitchen or Poses skips the title screen. Stripped from production builds.
     const target = import.meta.env.DEV ? new URLSearchParams(location.search).get('scene') : null;

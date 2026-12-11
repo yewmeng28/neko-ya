@@ -17,7 +17,6 @@ import { SettingsPanel } from '../ui/SettingsPanel';
 import { persistence } from '../save';
 import { regulars } from '../state/regularsState';
 import { ADOPTED_START, defFromAdopted } from '../systems/Regulars';
-import { visitorKind } from '../data/visitors';
 import { buildCatAtlas } from '../art/atlas';
 import { CAT_ANIMS } from '../art/cats/template';
 import { getBowls, type Bowls } from '../state/worldState';
@@ -137,7 +136,6 @@ export class CafeScene extends Phaser.Scene {
     cam.setZoom(1);
     cam.setScroll(0, 0);
 
-    this.applyDevFlags();
     this.drawRoom();
     this.drawFurniture();
     this.drawBowls();
@@ -254,33 +252,6 @@ export class CafeScene extends Phaser.Scene {
     this.refreshStaffLabels();
     this.selection.update();
     this.debug?.update();
-  }
-
-  /**
-   * Dev only, stripped from production builds: `/?hearts=3` gives every cat at least that many hearts, so staff can be tried
-   * without first petting a shy cat for minutes, `/?fish=50` adds that many fish, and `/?level=3` jumps to that café level, so the shop and furniture can be tried, and `/?regular=4` makes a regular the café already knows, fond enough to invite to stay.
-   */
-  private applyDevFlags(): void {
-    if (!import.meta.env.DEV) return;
-    const params = new URLSearchParams(location.search);
-    const hearts = Number(params.get('hearts'));
-    if (Number.isFinite(hearts) && hearts > 0) {
-      for (const def of CATS) {
-        const st = catStateFor(def.id);
-        st.friendship = Math.max(st.friendship, hearts * TUNING.friendship.pointsPerHeart);
-      }
-    }
-    const level = Number(params.get('level'));
-    if (Number.isFinite(level) && level > 1 && !this.fromPlay && !this.fromKitchen) {
-      economy.addXp(Math.max(0, TUNING.economy.levelXp[Math.min(level, TUNING.economy.levelXp.length) - 1] - economy.state.xp));
-    }
-    // /?regular=3 : a regular the café already knows, with that many hearts of trust (4 is enough to invite them to stay).
-    const hearts2 = Number(params.get('regular'));
-    if (Number.isFinite(hearts2) && hearts2 > 0 && !this.fromPlay && !this.fromKitchen && regulars.state.regulars.length === 0) {
-      regulars.remember(visitorKind('kitten'), 'calico', 1).trust = hearts2 * TUNING.adoption.trustPerHeart;
-    }
-    const fish = Number(params.get('fish'));
-    if (Number.isFinite(fish) && fish > 0 && !this.fromPlay && !this.fromKitchen) economy.earn(fish);
   }
 
   /** Bring back the visitors who are already in the café (e.g. after the play screen). */
