@@ -13,6 +13,8 @@ import { room } from '../state/roomState';
 import { FurniturePanel } from '../ui/FurniturePanel';
 import { CatProfilePanel } from '../ui/CatProfilePanel';
 import { GuidePanel } from '../ui/GuidePanel';
+import { SettingsPanel } from '../ui/SettingsPanel';
+import { persistence } from '../save';
 import { regulars } from '../state/regularsState';
 import { ADOPTED_START, defFromAdopted } from '../systems/Regulars';
 import { visitorKind } from '../data/visitors';
@@ -28,6 +30,7 @@ import { resetStaff, staff } from '../state/staffState';
 import { jobProgress } from '../systems/Kitchen';
 import { unlocksAt } from '../systems/Economy';
 import { PAL } from '../art/palette';
+import { drawPixelBox, UI_ICON } from '../art/uiArt';
 import { staffRole } from '../data/staff';
 import { menuItem } from '../data/menu';
 import { afterDrink, afterMeal, tickNeeds } from '../systems/Needs';
@@ -94,6 +97,7 @@ export class CafeScene extends Phaser.Scene {
   private panel!: FurniturePanel;
   private profile!: CatProfilePanel;
   private guide!: GuidePanel;
+  private settings!: SettingsPanel;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
   private debug: DebugOverlay | null = null;
@@ -144,9 +148,15 @@ export class CafeScene extends Phaser.Scene {
     this.panel = new FurniturePanel(this, () => takenSeats());
     this.profile = new CatProfilePanel(this, { onAdopt: (id) => this.adopt(id) });
     this.guide = new GuidePanel(this);
+    this.settings = new SettingsPanel(this, {
+      onReset: () => {
+        void persistence.reset().then(() => location.reload());
+      },
+    });
     this.drawDecorateButton();
     this.drawRosterButton();
     this.drawGuideButton();
+    this.drawSettingsButton();
     this.setupInput();
     if (hooksEnabled()) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
@@ -414,23 +424,27 @@ export class CafeScene extends Phaser.Scene {
   }
 
   private drawHud(): void {
+    // Rounded parchment HUD pill top-right with pixel fish coin icon and XP bar.
+    drawPixelBox(this, LOGICAL_WIDTH - 134, 6, 128, 30, PAL.walnutDeep, 1099, { border: PAL.outline, highlight: PAL.walnut, shade: PAL.outline });
+    this.add.image(LOGICAL_WIDTH - 122, 18, UI_ICON.fish).setOrigin(0.5).setDepth(1101);
     this.fishText = this.add
-      .text(LOGICAL_WIDTH - 10, 8, '', { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 3 })
+      .text(LOGICAL_WIDTH - 12, 10, '', { fontFamily: 'monospace', fontSize: '11px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 3 })
       .setOrigin(1, 0)
-      .setDepth(1100);
-    this.add.rectangle(LOGICAL_WIDTH - 10, 26, 76, 4, PAL.outline).setOrigin(1, 0).setDepth(1100);
-    this.xpBar = this.add.rectangle(LOGICAL_WIDTH - 86, 26, 0, 4, PAL.sage).setOrigin(0, 0).setDepth(1101);
+      .setDepth(1101);
+    this.add.rectangle(LOGICAL_WIDTH - 12, 27, 94, 4, PAL.outline).setOrigin(1, 0).setDepth(1101);
+    this.xpBar = this.add.rectangle(LOGICAL_WIDTH - 106, 27, 0, 4, PAL.sageLight).setOrigin(0, 0).setDepth(1102);
     this.refreshHud();
   }
 
   /** The "decorate" button, bottom-left; while decorating it says "done". */
   private drawDecorateButton(): void {
-    const b = this.add.container(46, 616).setDepth(1100);
-    this.decorateLabel = this.add.text(0, 0, 'decorate', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3' }).setOrigin(0.5);
-    b.add([this.add.rectangle(0, 0, 76, 24, PAL.terracotta).setStrokeStyle(2, PAL.outline), this.decorateLabel]);
-    b.setSize(76, 24).setInteractive();
+    drawPixelBox(this, 6, 602, 86, 28, PAL.terracotta, 1099, { highlight: PAL.terracottaLight, shade: PAL.terracottaDark });
+    const b = this.add.container(49, 616).setDepth(1100);
+    this.decorateLabel = this.add.text(9, 0, 'decorate', { fontFamily: 'monospace', fontSize: '11px', color: '#fff5dc' }).setOrigin(0.5);
+    b.add([this.add.image(-30, 0, UI_ICON.chair).setOrigin(0.5), this.decorateLabel]);
+    b.setSize(86, 28).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen) return;
       this.setDecorating(!this.decorating);
     });
   }
@@ -470,8 +484,8 @@ export class CafeScene extends Phaser.Scene {
   }
 
   private refreshHud(): void {
-    this.fishText.setText(`fish ${economy.fish} · lv ${economy.level}`);
-    this.xpBar.width = 76 * economy.levelProgress;
+    this.fishText.setText(`${economy.fish} · lv ${economy.level}`);
+    this.xpBar.width = 94 * economy.levelProgress;
   }
 
   /** Every cat starts where his definition says (or where he was when we last left), then wanders, naps and blinks on his own. */
@@ -546,24 +560,38 @@ export class CafeScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: 126, alpha: 0, delay: 1800 + delay, duration: 900, onComplete: () => t.destroy() });
   }
 
-  /** A small "?" at the top-left that opens the guide. */
+  /** A pixel guide-book button at the top-left that opens the how-to-play guide. */
   private drawGuideButton(): void {
+    drawPixelBox(this, 8, 7, 28, 26, PAL.sageDark, 1099, { highlight: PAL.sage, shade: PAL.outline });
     const b = this.add.container(22, 20).setDepth(1100);
-    b.add([this.add.rectangle(0, 0, 28, 24, PAL.sageDark).setStrokeStyle(2, PAL.outline), this.add.text(0, 0, '?', { fontFamily: 'monospace', fontSize: '14px', color: '#f6ead3' }).setOrigin(0.5)]);
-    b.setSize(28, 24).setInteractive();
+    b.add([this.add.image(0, 0, UI_ICON.book).setOrigin(0.5)]);
+    b.setSize(28, 26).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.decorating) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.settings.isOpen || this.decorating) return;
       this.guide.open();
+    });
+  }
+
+  /** A pixel gear button next to the guide that opens audio & reset settings. */
+  private drawSettingsButton(): void {
+    drawPixelBox(this, 42, 7, 28, 26, PAL.sageDark, 1099, { highlight: PAL.sage, shade: PAL.outline });
+    const b = this.add.container(56, 20).setDepth(1100);
+    b.add([this.add.image(0, 0, UI_ICON.gear).setOrigin(0.5)]);
+    b.setSize(28, 26).setInteractive({ useHandCursor: true });
+    b.on('pointerup', () => {
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.decorating) return;
+      this.settings.open();
     });
   }
 
   /** The "cats" button, bottom-right: everyone in the café, and the regulars. */
   private drawRosterButton(): void {
+    drawPixelBox(this, LOGICAL_WIDTH - 86, 602, 80, 28, PAL.sageDark, 1099, { highlight: PAL.sage, shade: PAL.outline });
     const b = this.add.container(LOGICAL_WIDTH - 46, 616).setDepth(1100);
-    b.add([this.add.rectangle(0, 0, 76, 24, PAL.sageDark).setStrokeStyle(2, PAL.outline), this.add.text(0, 0, 'cats', { fontFamily: 'monospace', fontSize: '11px', color: '#f6ead3' }).setOrigin(0.5)]);
-    b.setSize(76, 24).setInteractive();
+    b.add([this.add.image(-22, 0, UI_ICON.paw).setOrigin(0.5), this.add.text(9, 0, 'cats', { fontFamily: 'monospace', fontSize: '11px', color: '#fff5dc' }).setOrigin(0.5)]);
+    b.setSize(80, 28).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.decorating) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.decorating) return;
       this.profile.openRoster();
     });
   }
@@ -575,15 +603,16 @@ export class CafeScene extends Phaser.Scene {
 
   /** The food and water bowls: tap one to refill it (free, there is no pressure). */
   private drawBowls(): void {
-    const place = (kind: keyof Bowls, at: { x: number; y: number }, spotY: number) => {
-      const image = this.add.image(at.x, at.y, TEX.bowlEmpty).setOrigin(0.5, 1).setScale(2).setDepth(spotY + 1);
+    const place = (kind: keyof Bowls, at: { x: number; y: number }) => {
+      // Depth matches the bowl's base (at.y) so cats behind stay above it and eating cats in front draw cleanly in front.
+      const image = this.add.image(at.x, at.y, TEX.bowlEmpty).setOrigin(0.5, 1).setScale(2).setDepth(at.y);
       // A hit area bigger than the bowl, so it is easy to tap.
       image.setInteractive(new Phaser.Geom.Rectangle(-6, -8, 34, 24), Phaser.Geom.Rectangle.Contains);
       image.setData('bowl', kind);
       this.bowlImages.push({ kind, image });
     };
-    place('food', FOOD_BOWL, FOOD_SPOT.y);
-    place('water', WATER_BOWL, WATER_SPOT.y);
+    place('food', FOOD_BOWL);
+    place('water', WATER_BOWL);
     this.refreshBowls();
   }
 
@@ -616,7 +645,7 @@ export class CafeScene extends Phaser.Scene {
   private setupInput(): void {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen) return; // decorating: only the slot markers respond
+      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen) return; // decorating: only the slot markers respond
       const cats = over.filter((o): o is CatSprite => o instanceof CatSprite);
       // A visiting cat is served; one of the residents opens the play screen.
       const visitor = cats.find((c) => c.getData('visitor'));
@@ -677,13 +706,20 @@ export class CafeScene extends Phaser.Scene {
     this.add.tileSprite(0, WAINSCOT_TOP, LOGICAL_WIDTH, WALL_BOTTOM - WAINSCOT_TOP, TEX.wainscot).setOrigin(0);
     this.add.tileSprite(0, WALL_BOTTOM - 8, LOGICAL_WIDTH, 8, TEX.baseboard).setOrigin(0);
     this.add.tileSprite(0, WALL_BOTTOM, LOGICAL_WIDTH, LOGICAL_HEIGHT - WALL_BOTTOM, TEX.floor).setOrigin(0);
+    // Soft ambient-occlusion shadow where the back wall meets the wooden floorboards.
+    this.add.rectangle(0, WALL_BOTTOM, LOGICAL_WIDTH, 6, PAL.outline, 0.14).setOrigin(0).setDepth(1);
   }
 
   private drawFurniture(): void {
-    // Windows on the back wall (Yuki's future sleeping spot).
+    // Windows, wall art, and warm hanging lamp on the back wall.
     this.add.image(40, 80, TEX.window).setOrigin(0).setDepth(1);
     this.add.image(256, 80, TEX.window).setOrigin(0).setDepth(1);
-    this.add.image(170, 168, TEX.lamp).setOrigin(0.5, 0).setDepth(1);
+    this.add.image(126, 108, TEX.wallPainting).setOrigin(0.5, 0).setDepth(1);
+    this.add.image(216, 102, TEX.wallMenu).setOrigin(0.5, 0).setDepth(1);
+    this.add.image(170, 166, TEX.lamp).setOrigin(0.5, 0).setDepth(2);
+    // Soft layered pixel glow halo under the hanging lamp.
+    this.add.circle(170, 188, 34, PAL.lampGlow, 0.12).setDepth(1);
+    this.add.circle(170, 188, 18, PAL.creamWarm, 0.14).setDepth(1);
 
     // Counter + machine along the back wall, right side.
     this.counterImage = this.add.image(200, 184, TEX.counter).setOrigin(0).setDepth(2);
@@ -728,9 +764,44 @@ export class CafeScene extends Phaser.Scene {
   }
 
   private drawLighting(): void {
-    // Soft warm tint over everything: cheap "interior lighting".
+    // Soft diagonal golden sunbeams falling from the two windows onto the café floor.
+    const beams = this.add.graphics().setDepth(995);
+    beams.fillStyle(PAL.lampGlow, 0.085);
+    beams.fillPoints([
+      new Phaser.Geom.Point(44, 154),
+      new Phaser.Geom.Point(100, 154),
+      new Phaser.Geom.Point(152, 348),
+      new Phaser.Geom.Point(72, 348),
+    ], true);
+    beams.fillPoints([
+      new Phaser.Geom.Point(260, 154),
+      new Phaser.Geom.Point(316, 154),
+      new Phaser.Geom.Point(356, 336),
+      new Phaser.Geom.Point(282, 336),
+    ], true);
+
+    // Gentle slow-drifting golden dust motes in the sunlight.
+    const motes = [
+      { x: 78, y: 210 }, { x: 112, y: 256 }, { x: 96, y: 310 },
+      { x: 288, y: 215 }, { x: 312, y: 268 }, { x: 298, y: 304 },
+    ];
+    for (let i = 0; i < motes.length; i++) {
+      const m = this.add.rectangle(motes[i].x, motes[i].y, 2, 2, PAL.creamWarm, 0.55).setDepth(996);
+      this.tweens.add({
+        targets: m,
+        x: motes[i].x + (i % 2 === 0 ? 10 : -8),
+        y: motes[i].y - 16,
+        alpha: { from: 0.25, to: 0.7 },
+        duration: 2800 + i * 450,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
+    // Soft warm kissaten tint over everything.
     this.add
-      .rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0xffd98a, 0.08)
+      .rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.lampGlow, 0.06)
       .setOrigin(0)
       .setDepth(1000);
     void TILE;

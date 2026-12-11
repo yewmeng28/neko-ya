@@ -104,7 +104,7 @@ export const CATS: CatDef[] = [
     name: 'Kuro',
     personality: 'Curious and mischievous. Full of surprises.',
     // Black, with a darker outline and bright amber eyes so his face still reads.
-    fur: { base: 0x3b3538, light: 0x5a5154, dark: 0x2a2528, cream: 0x544a4d, eye: 0xf2c14e, outline: 0x120e10 },
+    fur: { base: 0x3b3538, light: 0x5a5154, dark: 0x2a2528, cream: 0x544a4d, eye: 0xf2c14e, outline: 0x120e10, pattern: 'solid' },
     // Restless and curious, quick to relax, rarely sleeps.
     // Flops over unexpectedly (even when barely comfortable), grabs fingers, and keeps interrupting to play.
     traits: { ...NEUTRAL_TRAITS, rollChancePerSec: 0.3, comfortGain: 1.1, activity: 1.6, sleepiness: 0.5, mischief: 0.12, grab: 0.8, rollComfort: 0.3, pace: 1.5, paceJitter: 0.25, wanderRange: 1e9, homePull: 0, sitScale: 0.6, seatLikes: ['high', 'premium', 'sunny'] },

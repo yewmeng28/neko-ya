@@ -7,8 +7,8 @@ import type { BowlSpot } from '../systems/Autonomy';
  * this from placed furniture; for now it is described here once and shared by the scene and the AI.
  */
 
-/** The floor area a cat's feet may stand on (clear of the wall and the edges). */
-export const WALK_BOUNDS: Rect = { x: 40, y: 300, w: 280, h: 310 };
+/** The floor area a cat's feet may stand on (clear of the wall, bowls at y=304, and the edges). */
+export const WALK_BOUNDS: Rect = { x: 40, y: 305, w: 280, h: 305 };
 
 /** What is always in the way: the big plant. (Furniture the player places adds to this, see state/roomState.ts.) */
 export const FIXED_OBSTACLES: Rect[] = [{ x: 316, y: 556, w: 44, h: 70 }];

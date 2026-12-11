@@ -1,6 +1,6 @@
 # Neko-ya Art Bible
 
-Status: **v0.1 (placeholder phase).** Placeholders are drawn in code (`src/game/art/placeholders.ts`) following these rules, so real art can replace them under the same texture keys (`src/game/art/keys.ts`).
+Status: **v1.0 (kissaten pixel-art revamp).** Room props, furniture, and UI icons are drawn in code (`src/game/art/placeholders.ts`, `src/game/art/uiArt.ts`) with rounded pixel silhouettes, tinted midground outlines, oval grounding shadows, and a hue-shifted warm kissaten palette. Real PNG sprite sheets can still replace any key in `src/game/art/keys.ts` without touching game logic.
 
 ## Resolution and scale
 

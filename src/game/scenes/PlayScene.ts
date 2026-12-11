@@ -199,14 +199,30 @@ export class PlayScene extends Phaser.Scene {
     this.add.tileSprite(0, 300, W, 48, TEX.wainscot).setOrigin(0).setTileScale(3);
     this.add.tileSprite(0, 348, W, 24, TEX.baseboard).setOrigin(0).setTileScale(3);
     this.add.tileSprite(0, 372, W, LOGICAL_HEIGHT - 372, TEX.floor).setOrigin(0).setTileScale(3);
+    // Soft ambient-occlusion shadow where the wall meets the floor.
+    this.add.rectangle(0, 372, W, 12, PAL.outline, 0.14).setOrigin(0).setDepth(1);
 
     this.add.image(W / 2, 70, TEX.window).setOrigin(0.5, 0).setScale(3).setDepth(1);
     this.add.image(W / 2, 440, TEX.rug).setScale(3).setDepth(2);
     this.add.image(4, 560, TEX.plant).setOrigin(0, 1).setScale(3).setDepth(3);
     this.add.image(300, 575, TEX.cushion).setOrigin(0.5, 1).setScale(3).setDepth(3);
 
+    // Diagonal golden sunbeam from the window onto the woven rug + floating dust motes.
+    const beam = this.add.graphics().setDepth(995);
+    beam.fillStyle(PAL.lampGlow, 0.09);
+    beam.fillPoints([
+      new Phaser.Geom.Point(96, 260),
+      new Phaser.Geom.Point(264, 260),
+      new Phaser.Geom.Point(330, 520),
+      new Phaser.Geom.Point(50, 520),
+    ], true);
+    for (let i = 0; i < 4; i++) {
+      const m = this.add.rectangle(110 + i * 48, 300 + (i % 2) * 56, 3, 3, PAL.creamWarm, 0.5).setDepth(996);
+      this.tweens.add({ targets: m, y: m.y - 22, x: m.x + (i % 2 === 0 ? 12 : -10), alpha: { from: 0.2, to: 0.65 }, duration: 2800 + i * 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+
     // The same soft warm tint as the café.
-    this.add.rectangle(0, 0, W, LOGICAL_HEIGHT, 0xffd98a, 0.08).setOrigin(0).setDepth(1000);
+    this.add.rectangle(0, 0, W, LOGICAL_HEIGHT, PAL.lampGlow, 0.06).setOrigin(0).setDepth(1000);
   }
 
   /** Touch the cat to start petting; drag over him to pet. The back button leaves. */

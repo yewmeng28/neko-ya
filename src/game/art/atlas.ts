@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PAL } from './palette';
 import { FRAME_SIZE, frameProblems, type AnimDef } from './frames';
-import { catColours, type FurPalette } from './furPalette';
+import { catColours, shadeCatPixel, type FurPalette } from './furPalette';
 
 export type { FurPalette } from './furPalette';
 
@@ -36,7 +36,7 @@ export function buildCatAtlas(scene: Phaser.Scene, catId: string, fur: FurPalett
     const ox = index * FRAME_SIZE;
     frame.forEach((row, y) => {
       for (let x = 0; x < row.length; x++) {
-        const c = colours[row[x]];
+        const c = shadeCatPixel(frame, x, y, fur, colours);
         if (c === undefined) continue;
         ctx.fillStyle = '#' + c.toString(16).padStart(6, '0');
         ctx.fillRect(ox + x, y, 1, 1);
@@ -59,14 +59,16 @@ export function buildCatAtlas(scene: Phaser.Scene, catId: string, fur: FurPalett
   }
 }
 
-/** A small pixel-aligned blob shadow shared by all cats. */
+/** A soft, rounded oval pixel shadow shared by all cats. */
 export function ensureShadowTexture(scene: Phaser.Scene): void {
   if (scene.textures.exists(SHADOW_KEY)) return;
   const g = scene.add.graphics();
   g.fillStyle(PAL.outline, 1);
-  g.fillRect(3, 0, 18, 1);
-  g.fillRect(1, 1, 22, 1);
-  g.fillRect(3, 2, 18, 1);
-  g.generateTexture(SHADOW_KEY, 24, 3);
+  g.fillRect(5, 0, 16, 1);
+  g.fillRect(2, 1, 22, 1);
+  g.fillRect(1, 2, 24, 1);
+  g.fillRect(2, 3, 22, 1);
+  g.fillRect(5, 4, 16, 1);
+  g.generateTexture(SHADOW_KEY, 26, 5);
   g.destroy();
 }

@@ -135,9 +135,11 @@ export const COATS: Coat[] = [
   { id: 'grey', fur: { base: 0x8d949c, light: 0xaab1b8, dark: 0x636a72 } },
   { id: 'cream', fur: { base: 0xe8cf9f, light: 0xf3e2bd, dark: 0xc2a770 } },
   { id: 'brown', fur: { base: 0x8a5d3c, light: 0xa77753, dark: 0x5f3d26 } },
-  { id: 'calico', fur: { base: 0xefe6d4, light: 0xfaf4e6, dark: 0xd9a066 } },
-  { id: 'tuxedo', fur: { base: 0x3a3a46, light: 0x55556a, dark: 0x24242c, cream: 0xf6ead3, eye: 0x7fc47a } },
+  { id: 'calico', fur: { base: 0xefe6d4, light: 0xfaf4e6, dark: 0xd9a066, pattern: 'calico' } },
+  { id: 'tuxedo', fur: { base: 0x3a3a46, light: 0x55556a, dark: 0x24242c, cream: 0xf6ead3, eye: 0x7fc47a, pattern: 'tuxedo' } },
   { id: 'ginger', fur: { base: 0xd9822f, light: 0xeea35a, dark: 0xa15a1c } },
+  { id: 'siamese', fur: { base: 0xefe3cb, light: 0xfff5e2, dark: 0x5c4033, cream: 0xfff8eb, eye: 0x4a82a8, pattern: 'siamese' } },
+  { id: 'tortie', fur: { base: 0x4d382c, light: 0xd98943, dark: 0x2b1d16, cream: 0xf0cfa0, eye: 0xe6b84c, pattern: 'tortie' } },
 ];
 
 /** The texture/animation id of a coat's atlas (a coat is built once and shared by every visitor wearing it). */

@@ -47,8 +47,8 @@ export interface Furniture {
 }
 
 const stools: FurniturePart[] = [
-  { key: TEX.chair, dx: -34, dy: 6, depth: 20 },
-  { key: TEX.chair, dx: 34, dy: 6, depth: 20, flipX: true },
+  { key: TEX.chair, dx: -34, dy: 6, depth: 6 },
+  { key: TEX.chair, dx: 34, dy: 6, depth: 6, flipX: true },
 ];
 
 export const FURNITURE: Furniture[] = [
@@ -59,10 +59,10 @@ export const FURNITURE: Furniture[] = [
     size: 'large',
     price: 40,
     minLevel: 1,
-    parts: [{ key: TEX.table, dx: 0, dy: 0, depth: 10 }, ...stools],
+    parts: [{ key: TEX.table, dx: 0, dy: 0, depth: 0 }, ...stools],
     seats: [
-      { dx: -34, dy: 6, facing: 1, depth: 21, approach: { dx: -34, dy: 40 }, tags: ['table'] },
-      { dx: 34, dy: 6, facing: -1, depth: 21, approach: { dx: 34, dy: 40 }, tags: ['table'] },
+      { dx: -34, dy: 6, facing: 1, depth: 7, approach: { dx: -34, dy: 40 }, tags: ['table'] },
+      { dx: 34, dy: 6, facing: -1, depth: 7, approach: { dx: 34, dy: 40 }, tags: ['table'] },
     ],
     footprint: { dx: -58, dy: -42, w: 116, h: 60 },
   },
@@ -73,10 +73,10 @@ export const FURNITURE: Furniture[] = [
     size: 'large',
     price: 70,
     minLevel: 3,
-    parts: [{ key: TEX.shelf, dx: 0, dy: 0, depth: 10 }],
+    parts: [{ key: TEX.shelf, dx: 0, dy: 0, depth: 0 }],
     seats: [
-      { dx: -34, dy: -14, facing: 1, depth: 21, approach: { dx: -34, dy: 40 }, tags: ['premium', 'table'] },
-      { dx: 34, dy: -14, facing: -1, depth: 21, approach: { dx: 34, dy: 40 }, tags: ['premium', 'table'] },
+      { dx: -34, dy: -14, facing: 1, depth: 1, approach: { dx: -34, dy: 40 }, tags: ['premium', 'table'] },
+      { dx: 34, dy: -14, facing: -1, depth: 1, approach: { dx: 34, dy: 40 }, tags: ['premium', 'table'] },
     ],
     footprint: { dx: -58, dy: -42, w: 116, h: 60 },
   },
@@ -98,10 +98,10 @@ export const FURNITURE: Furniture[] = [
     price: 30,
     minLevel: 2,
     parts: [
-      { key: TEX.iglooBack, dx: 0, dy: 4, depth: -1 },
-      { key: TEX.iglooFront, dx: 0, dy: 4, depth: 2 },
+      { key: TEX.iglooBack, dx: 0, dy: 4, depth: 3 },
+      { key: TEX.iglooFront, dx: 0, dy: 4, depth: 5 },
     ],
-    seats: [{ dx: 0, dy: 0, depth: 0, approach: { dx: 0, dy: 25 }, tags: ['enclosed', 'quiet'] }],
+    seats: [{ dx: 0, dy: 0, depth: 4, approach: { dx: 0, dy: 25 }, tags: ['enclosed', 'quiet'] }],
     footprint: { dx: -30, dy: -34, w: 60, h: 40 },
   },
   {
@@ -121,7 +121,7 @@ export const FURNITURE: Furniture[] = [
     size: 'small',
     price: 20,
     minLevel: 1,
-    parts: [{ key: TEX.post, dx: 0, dy: 4, depth: 0 }],
+    parts: [{ key: TEX.post, dx: 0, dy: 4, depth: 4 }],
     seats: [],
     footprint: { dx: -12, dy: -34, w: 24, h: 40 },
     effect: { type: 'resident-happiness', factor: 0.8 },
@@ -133,7 +133,7 @@ export const FURNITURE: Furniture[] = [
     size: 'wall',
     price: 45,
     minLevel: 2,
-    parts: [{ key: TEX.aquarium, dx: 0, dy: 4, depth: 0 }],
+    parts: [{ key: TEX.aquarium, dx: 0, dy: 4, depth: 4 }],
     seats: [],
     effect: { type: 'visitor-mood', bonus: 0.05 },
   },

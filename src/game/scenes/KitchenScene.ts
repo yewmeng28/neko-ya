@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
+import { UI_ICON } from '../art/uiArt';
 import { atlasKey } from '../art/atlas';
 import { audio } from '../audio/audio';
 import { menuItem } from '../data/menu';
@@ -94,6 +95,7 @@ export class KitchenScene extends Phaser.Scene {
     this.message = text(this, LOGICAL_WIDTH / 2, 566, '', 12, PAL.lampGlow).setDepth(5);
     this.emptyHint = text(this, LOGICAL_WIDTH / 2, 79, 'No orders yet.\nCats order once they sit down.', 11, PAL.creamShade).setAlign('center');
     this.fishText = text(this, LOGICAL_WIDTH - 12, 26, '', 11, PAL.lampGlow).setOrigin(1, 0.5);
+    this.add.image(LOGICAL_WIDTH - 76, 26, UI_ICON.fish).setOrigin(0.5);
     this.staffLine = text(this, 268, 604, '', 10, PAL.creamShade).setWordWrapWidth(168).setAlign('center');
     this.drawBackButton();
     this.drawPantryButton();
@@ -119,15 +121,39 @@ export class KitchenScene extends Phaser.Scene {
   }
 
   private drawBackdrop(): void {
+    // Rich honey-wood counter surface for stations.
     this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.walnutDark).setOrigin(0);
-    this.add.rectangle(0, 0, LOGICAL_WIDTH, 132, PAL.walnut).setOrigin(0);
-    this.add.rectangle(0, 130, LOGICAL_WIDTH, 4, PAL.outline).setOrigin(0);
-    this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0xffd98a, 0.06).setOrigin(0).setDepth(1000);
+    // Warm cream subway-tile backsplash behind the order rail.
+    const g = this.add.graphics();
+    g.fillStyle(PAL.creamShade, 1);
+    g.fillRect(0, 0, LOGICAL_WIDTH, 130);
+    g.fillStyle(PAL.cream, 1);
+    for (let row = 0; row < 8; row++) {
+      const y = row * 16;
+      const off = (row % 2) * 16;
+      for (let x = -16; x < LOGICAL_WIDTH; x += 32) {
+        g.fillRect(x + off + 1, y + 1, 30, 14);
+      }
+    }
+    // Wooden order rail trim & counter lip.
+    this.add.rectangle(0, 0, LOGICAL_WIDTH, 38, PAL.walnut).setOrigin(0);
+    this.add.rectangle(0, 36, LOGICAL_WIDTH, 2, PAL.honeyLight, 0.45).setOrigin(0);
+    this.add.rectangle(0, 128, LOGICAL_WIDTH, 6, PAL.honey).setOrigin(0);
+    this.add.rectangle(0, 134, LOGICAL_WIDTH, 3, PAL.walnutDeep).setOrigin(0);
+    // Serving shelf wood plank band.
+    this.add.rectangle(0, 444, LOGICAL_WIDTH, 110, PAL.walnut).setOrigin(0);
+    this.add.rectangle(0, 444, LOGICAL_WIDTH, 3, PAL.honeyLight, 0.5).setOrigin(0);
+    // Warm kissaten lighting tint.
+    this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.lampGlow, 0.05).setOrigin(0).setDepth(1000);
   }
 
   /** A card: a tinted box with a cat portrait, the dish's name and a short note. Order tickets are tappable. */
   private makeCard(x: number, y: number, w: number, h: number, ticketSlot: number): Card {
-    const box = this.add.rectangle(x, y, w, h, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline);
+    const box = this.add.rectangle(x, y, w, h, PAL.creamWarm).setOrigin(0).setStrokeStyle(2, PAL.walnutDeep);
+    // Tiny masking-tape tab pinning order tickets to the rail.
+    if (ticketSlot >= 0) {
+      this.add.rectangle(x + w / 2, y, 22, 6, PAL.honeyLight, 0.85).setOrigin(0.5);
+    }
     const portrait = this.add.image(x + 22, y + h / 2 - 4, atlasKey(coatCatId('grey')), 'idle_0').setOrigin(0.5);
     const label = text(this, x + w - 36, y + 22, '', 10, PAL.outline).setWordWrapWidth(66).setAlign('center');
     const note = text(this, x + w / 2, y + h - 10, '', 9, PAL.outlineSoft);
@@ -144,7 +170,7 @@ export class KitchenScene extends Phaser.Scene {
     const box = this.add.rectangle(x, y, w, h, PAL.creamShade).setOrigin(0).setStrokeStyle(2, PAL.outline);
     box.setInteractive({ useHandCursor: true });
     box.on('pointerdown', () => this.onStationTap(id));
-    const title = text(this, x + 8, y + 9, name, 10, PAL.outline).setOrigin(0, 0.5);
+    const title = text(this, x + 8, y + 9, name, 10, PAL.outline).setOrigin(0, 0.5).setDepth(4);
     const art = new StationArt(this, id, x + w / 2, y + 76);
     const prompt = text(this, x + w / 2, y + 86, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center').setDepth(4);
     const barBack = this.add.rectangle(x + 12, y + h - 5, w - 24, 4, PAL.outline).setOrigin(0, 0.5);

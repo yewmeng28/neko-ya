@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
 import { PAL } from '../art/palette';
+import { drawPixelBox } from '../art/uiArt';
 import { GUIDE } from '../data/guide';
 
 const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -53,9 +54,9 @@ export class GuidePanel {
       if (enabled) box.setInteractive({ useHandCursor: true }).on('pointerup', onTap);
     };
 
-    // A dimmed backdrop that swallows taps, and the card.
+    // A dimmed backdrop that swallows taps, and the rounded wooden-framed parchment card.
     add(scene.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.65).setOrigin(0).setDepth(D).setInteractive());
-    add(scene.add.rectangle(12, 36, 336, 570, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline).setDepth(D + 1));
+    add(drawPixelBox(scene, 12, 36, 336, 570, PAL.cream, D + 1, { border: PAL.walnutDeep, highlight: PAL.creamWarm, shade: PAL.creamShade }));
 
     const page = GUIDE[this.page];
     text(LOGICAL_WIDTH / 2, 62, `HOW TO PLAY · ${this.page + 1}/${GUIDE.length}`, 10, PAL.outlineSoft);

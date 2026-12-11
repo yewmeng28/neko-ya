@@ -523,6 +523,11 @@ class VesselArt extends Art {
   }
 }
 
+/** Compact scale for the taiyaki iron so its open lid and flip stay clear of the station title and prompt text. */
+const IRON_S = 1.45;
+const IRON_OPEN_Y = -24;
+const IRON_CLOSED_Y = -11;
+
 /** The taiyaki iron: batter, a plate that presses down, steam while it bakes, a flip, and a golden fish cake taken out. */
 class IronArt extends Art {
   private grp: Phaser.GameObjects.Container;
@@ -537,12 +542,12 @@ class IronArt extends Art {
 
   constructor(scene: Phaser.Scene, cx: number, baseY: number) {
     super(scene, cx, baseY);
-    this.grp = this.keep(scene.add.container(cx, baseY - 22).setDepth(DEPTH));
-    this.glow = scene.add.rectangle(0, 4, 96, 10, PAL.terracotta, 0).setOrigin(0.5, 0);
-    this.bottom = scene.add.image(0, 0, K.ironBottom).setScale(S).setOrigin(0.5, 0.5);
-    this.batter = scene.add.rectangle(-2, -2, 62, 6, 0xf0d890).setVisible(false);
-    this.cake = scene.add.image(-2, -8, K.taiyaki).setScale(S).setTint(0xe0a050).setVisible(false);
-    this.top = scene.add.image(0, -54, K.ironTop).setScale(S).setOrigin(0.5, 0.5).setAngle(-16);
+    this.grp = this.keep(scene.add.container(cx, baseY - 14).setDepth(DEPTH));
+    this.glow = scene.add.rectangle(0, 3, 72, 7, PAL.terracotta, 0).setOrigin(0.5, 0);
+    this.bottom = scene.add.image(0, 0, K.ironBottom).setScale(IRON_S).setOrigin(0.5, 0.5);
+    this.batter = scene.add.rectangle(-1, -1, 46, 5, 0xf0d890).setVisible(false);
+    this.cake = scene.add.image(-1, -6, K.taiyaki).setScale(IRON_S).setTint(0xe0a050).setVisible(false);
+    this.top = scene.add.image(0, IRON_OPEN_Y, K.ironTop).setScale(IRON_S).setOrigin(0.5, 0.5).setAngle(-12);
     this.grp.add([this.glow, this.bottom, this.batter, this.cake, this.top]);
   }
 
@@ -551,36 +556,37 @@ class IronArt extends Art {
   }
 
   enter(s: ArtState): void {
-    if (s.action === 'bake') this.closed();
+    if (s.action === 'press') this.reset();
+    else if (s.action === 'bake') this.closed();
   }
 
   private closed(): void {
-    this.top.setPosition(0, -17).setAngle(0);
+    this.top.setPosition(0, IRON_CLOSED_Y).setAngle(0);
     this.batter.setVisible(false);
   }
 
   tap(s: ArtState): void {
     if (s.action === 'press') {
       this.batter.setVisible(true);
-      this.scene.tweens.add({ targets: this.top, y: -17, angle: 0, duration: 190, ease: 'Back.easeIn', onComplete: () => this.puff(this.cx, this.baseY - 44, PAL.cream, 4) });
+      this.scene.tweens.add({ targets: this.top, y: IRON_CLOSED_Y, angle: 0, duration: 190, ease: 'Back.easeIn', onComplete: () => this.puff(this.cx, this.baseY - 26, PAL.cream, 3) });
     } else if (s.action === 'flip') {
       this.busy = true;
-      this.scene.tweens.add({ targets: this.grp, y: this.baseY - 44, duration: 200, yoyo: true });
-      this.scene.tweens.add({ targets: this.grp, angle: this.grp.angle + 360, duration: 400, onComplete: () => (this.busy = false) });
+      this.scene.tweens.add({ targets: this.grp, y: this.baseY - 26, duration: 190, yoyo: true });
+      this.scene.tweens.add({ targets: this.grp, angle: this.grp.angle + 360, duration: 380, onComplete: () => (this.busy = false) });
     } else if (s.action === 'takeout') {
       this.batter.setVisible(false);
-      this.cake.setVisible(true).setAlpha(1).setY(-8);
-      this.scene.tweens.add({ targets: this.top, y: -54, angle: -16, duration: 260 });
-      this.scene.tweens.add({ targets: this.cake, y: -40, duration: 420, delay: 260 });
-      this.scene.tweens.add({ targets: this.cake, alpha: 0, duration: 380, delay: 760, onComplete: () => this.cake.setVisible(false) });
-      this.burst(this.cx, this.baseY - 50, PAL.lampGlow, 8);
+      this.cake.setVisible(true).setAlpha(1).setY(-6);
+      this.scene.tweens.add({ targets: this.top, y: IRON_OPEN_Y, angle: -12, duration: 240 });
+      this.scene.tweens.add({ targets: this.cake, y: -26, duration: 380, delay: 220 });
+      this.scene.tweens.add({ targets: this.cake, alpha: 0, duration: 340, delay: 680, onComplete: () => this.cake.setVisible(false) });
+      this.burst(this.cx, this.baseY - 34, PAL.lampGlow, 7);
     }
   }
 
   reset(): void {
     this.scene.tweens.killTweensOf(this.grp);
-    this.grp.setAngle(0).setY(this.baseY - 22);
-    this.top.setPosition(0, -54).setAngle(-16);
+    this.grp.setAngle(0).setY(this.baseY - 14);
+    this.top.setPosition(0, IRON_OPEN_Y).setAngle(-12);
     this.batter.setVisible(false);
     this.cake.setVisible(false);
     this.glow.setAlpha(0);
@@ -594,7 +600,7 @@ class IronArt extends Art {
     this.glow.setAlpha(baking ? 0.35 + 0.2 * Math.sin(this.clock / 160) : 0);
     if (baking && !this.busy && this.emit > 320) {
       this.emit = 0;
-      this.puff(this.cx + Phaser.Math.Between(-36, 36), this.baseY - 42, PAL.cream, 3);
+      this.puff(this.cx + Phaser.Math.Between(-26, 26), this.baseY - 26, PAL.cream, 3);
     }
   }
 }

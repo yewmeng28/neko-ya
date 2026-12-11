@@ -1,20 +1,32 @@
-/** Master palette (see docs/ART_BIBLE.md). Every placeholder draws from this list only. */
+/** Master palette (see docs/ART_BIBLE.md). Hue-shifted warm Japanese kissaten tones. */
 export const PAL = {
   outline: 0x3b2a20, // dark chocolate
   outlineSoft: 0x5a4032,
   cream: 0xf6ead3,
+  creamWarm: 0xfff5dc,
   creamShade: 0xe8d6b5,
   honey: 0xd9a05b,
   honeyLight: 0xeabf80,
+  honeyDark: 0xc28642,
   walnut: 0x8a5a3b,
   walnutDark: 0x6a4229,
+  walnutDeep: 0x4d2e1b,
   terracotta: 0xc2674a,
+  terracottaLight: 0xd98063,
+  terracottaDark: 0x9b4b33,
   dustyPink: 0xe0a0a0,
+  dustyPinkLight: 0xf0bfbf,
+  dustyPinkDark: 0xc27e7e,
   sage: 0x8fae7e,
+  sageLight: 0xb1cc9f,
   sageDark: 0x62855a,
   glass: 0xbfe0e6,
   glassLight: 0xe3f3f5,
+  sky: 0x9dc7d8,
+  skyLight: 0xd6eef2,
   lampGlow: 0xffd98a,
+  gold: 0xf4c452,
+  chalkboard: 0x3b4a3e,
   steel: 0xb9b4ad,
   steelDark: 0x7d7770,
   mouth: 0x6e1c22, // dark red mouth interior
