@@ -17,6 +17,10 @@ async function start(): Promise<void> {
   persistence.start();
   // Online saving (Supabase) switches on when this build has the settings; never blocks or breaks the game.
   initAccount(startCloud());
+  // Register the offline service worker in production builds so the installed PWA works offline.
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+  }
   new Phaser.Game(createGameConfig('game'));
 }
 
