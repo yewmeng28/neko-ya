@@ -137,6 +137,30 @@ export const FURNITURE: Furniture[] = [
     seats: [],
     effect: { type: 'visitor-mood', bonus: 0.05 },
   },
+  {
+    id: 'cat-tree',
+    name: 'Cat tree balcony',
+    blurb: 'a tall cosy perch playful cats love',
+    size: 'small',
+    price: 45,
+    minLevel: 2,
+    parts: [{ key: TEX.catTree, dx: 0, dy: 4, depth: 4 }],
+    seats: [{ dx: 0, dy: -36, depth: 5, approach: { dx: 0, dy: 25 }, tags: ['high', 'soft'] }],
+    footprint: { dx: -18, dy: -34, w: 36, h: 40 },
+    effect: { type: 'resident-happiness', factor: 0.85 },
+  },
+  {
+    id: 'cat-grass',
+    name: 'Cat-grass planter',
+    blurb: 'fresh greens that brighten the room',
+    size: 'small',
+    price: 28,
+    minLevel: 2,
+    parts: [{ key: TEX.catGrass, dx: 0, dy: 4, depth: 4 }],
+    seats: [],
+    footprint: { dx: -14, dy: -24, w: 28, h: 30 },
+    effect: { type: 'visitor-mood', bonus: 0.04 },
+  },
 ];
 
 const byId = new Map(FURNITURE.map((f) => [f.id, f]));
