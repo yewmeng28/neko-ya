@@ -22,13 +22,29 @@ body {
   overscroll-behavior: none;
   position: fixed;
 }
-#game {
+/*
+ * The game is a 360x640 canvas that Phaser scales to fit. On a phone taller than that shape there are bands left over; they should be
+ * split evenly above and below, and clear of the notch and the home bar. #stage is the whole screen minus the safe areas, and the
+ * canvas is centred inside #game by CSS, so it moves the instant the screen changes (Phaser's own centring is computed once per
+ * resize and went stale on iOS while the toolbars slid in and out, leaving the game too high with a big gap underneath).
+ */
+#stage {
   position: fixed;
   inset: 0;
+  padding: var(--sat) var(--sar) var(--sab) var(--sal);
+}
+#game {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   touch-action: none;
 }
 #game canvas {
   display: block;
+  flex: none; /* never squeezed by the flex centring: Phaser sets its exact size */
   touch-action: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;

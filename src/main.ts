@@ -21,7 +21,22 @@ async function start(): Promise<void> {
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => undefined);
   }
-  new Phaser.Game(createGameConfig('game'));
+  const game = new Phaser.Game(createGameConfig('game'));
+  keepFitted(game);
+}
+
+/**
+ * Keep the canvas fitted to the screen. On iOS the visible area changes without a window resize (the Safari toolbars slide, the
+ * page is restored from the Home Screen, the phone turns), and during start-up it is still settling, so refit on every signal
+ * and a few times just after launch.
+ */
+function keepFitted(game: Phaser.Game): void {
+  const refit = (): void => void game.scale.refresh();
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', () => setTimeout(refit, 150));
+  window.addEventListener('pageshow', refit);
+  window.visualViewport?.addEventListener('resize', refit);
+  for (const ms of [50, 300, 1000, 2500]) setTimeout(refit, ms);
 }
 
 void start();

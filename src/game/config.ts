@@ -25,7 +25,7 @@ export function createGameConfig(parent: string): Phaser.Types.Core.GameConfig {
     antialias: false,
     scale: {
       mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
+      autoCenter: Phaser.Scale.NO_CENTER, // centred by CSS instead (see styles/main.css)
     },
     input: {
       activePointers: 2,
