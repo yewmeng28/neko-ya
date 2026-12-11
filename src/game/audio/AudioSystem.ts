@@ -55,6 +55,8 @@ export class AudioSystem {
   private lastChirp = -1;
   private lastPlayed = new Map<string, number>();
   private listening = false;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private musicStep = 0;
 
   /** 'running', 'suspended', 'interrupted', or 'locked' before the first gesture. */
   get state(): string {
@@ -96,8 +98,9 @@ export class AudioSystem {
   // --- volumes ---
 
   setVolume(bus: Bus, volume: number): void {
-    this.volumes[bus] = volume;
+    this.volumes[bus] = Math.min(1, Math.max(0, volume));
     this.applyBus(bus);
+    this.persistSettings();
   }
 
   getVolume(bus: Bus): number {
@@ -107,10 +110,41 @@ export class AudioSystem {
   setMuted(muted: boolean): void {
     this.muted = muted;
     (Object.keys(this.volumes) as Bus[]).forEach((b) => this.applyBus(b));
+    this.persistSettings();
   }
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  /** Restore saved volume & mute settings from localStorage (safe no-op in tests or private mode). */
+  restoreSettings(): void {
+    try {
+      const raw = window.localStorage?.getItem('neko-ya:audio');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<Record<Bus, unknown>> & { muted?: unknown };
+      for (const bus of ['music', 'ambient', 'cat'] as Bus[]) {
+        const v = parsed[bus];
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          this.volumes[bus] = Math.min(1, Math.max(0, v));
+          this.applyBus(bus);
+        }
+      }
+      if (typeof parsed.muted === 'boolean') {
+        this.muted = parsed.muted;
+        (Object.keys(this.volumes) as Bus[]).forEach((b) => this.applyBus(b));
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  private persistSettings(): void {
+    try {
+      window.localStorage?.setItem('neko-ya:audio', JSON.stringify({ ...this.volumes, muted: this.muted }));
+    } catch {
+      /* ignore storage errors */
+    }
   }
 
   // --- purring ---
@@ -356,6 +390,8 @@ export class AudioSystem {
       this.applyBus(bus);
     }
     this.buildPurr(ctx);
+    this.buildAmbience(ctx);
+    this.startMusic();
     void this.loadSamples(ctx); // real recordings, if there are any; the synthesised sounds cover until then (and if not)
     ctx.addEventListener('statechange', () => {
       if (ctx.state === 'interrupted' || ctx.state === 'suspended') this.stopPurr();
@@ -419,6 +455,59 @@ export class AudioSystem {
     air.start();
     lfo.start();
     this.purr = { out, am, lowpass, lfo, lfoGain, breath };
+  }
+
+  /** Soft, warm room tone on the ambient bus so the café feels cosy rather than silent. */
+  private buildAmbience(ctx: AudioContext): void {
+    const bus = this.buses.ambient;
+    if (!bus) return;
+    const length = ctx.sampleRate * 3;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i++) {
+      last = (last + 0.015 * (Math.random() * 2 - 1)) / 1.015;
+      data[i] = last * 2;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 260;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.035;
+    src.connect(filter).connect(gain).connect(bus);
+    src.start();
+  }
+
+  /** Gentle lo-fi pentatonic café chimes on the music bus (quiet, spaced out, never intrusive). */
+  private startMusic(): void {
+    if (this.musicTimer) return;
+    // Warm C-major pentatonic / kissaten chord progression (Hz).
+    const melody = [261.63, 329.63, 392.0, 493.88, 349.23, 440.0, 523.25, 392.0, 220.0, 329.63, 392.0, 440.0, 196.0, 293.66, 392.0, 329.63];
+    const playNote = () => {
+      const ctx = this.ctx;
+      const bus = this.buses.music;
+      if (!ctx || !bus || ctx.state !== 'running' || document.hidden || this.muted || this.volumes.music <= 0.001) return;
+      const freq = melody[this.musicStep % melody.length];
+      this.musicStep++;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 900;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(0.06, t + 0.08);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+      osc.connect(filter).connect(env).connect(bus);
+      osc.start(t);
+      osc.stop(t + 1.9);
+    };
+    this.musicTimer = setInterval(playNote, 1800);
   }
 
   private resumeIfNeeded(): void {

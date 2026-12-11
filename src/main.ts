@@ -7,6 +7,7 @@ import { startCloud } from './cloud';
 import { initAccount } from './ui/account';
 
 // Audio must be unlocked by a real user gesture on iOS; this hooks the first touch.
+audio.restoreSettings();
 audio.installUnlockListeners();
 
 async function start(): Promise<void> {
