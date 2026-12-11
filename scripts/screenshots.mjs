@@ -170,10 +170,14 @@ try {
     await page.close();
   }
 
-  // 6. The animated kitchen counter, with Yuki trusted enough to work as barista.
+  // 6. The animated kitchen counter. Wait in the café until a first visitor has sat down and ordered (about 15 s), then tap the
+  // counter to go in. Yuki, trusted enough to work as barista, takes a drink order herself if there is one.
   {
-    const page = await open('/?scene=Kitchen&hearts=3');
-    await sleep(1200);
+    const page = await open('/?scene=Cafe&hearts=3&fish=50');
+    await sleep(20_000);
+    const [cx, cy] = await canvasToPage(page, 272, 212); // the kitchen counter
+    await page.mouse.click(cx, cy);
+    await sleep(4000);
     await shot(page, 'kitchen');
     await page.close();
   }
@@ -197,6 +201,47 @@ try {
     await page.mouse.click(px, py);
     await sleep(600);
     await shot(page, 'profile');
+    await page.close();
+  }
+
+  // 9. Yuki's wardrobe: the staff's hats and neckwear, with her portrait wearing what she has on.
+  {
+    const page = await open('/?scene=Play&cat=yuki');
+    await sleep(1200);
+    const [px, py] = await canvasToPage(page, W - 44, 28); // the "profile" button
+    await page.mouse.click(px, py);
+    await sleep(500);
+    const [wx, wy] = await canvasToPage(page, W / 2, 516); // the "wardrobe" button on her card
+    await page.mouse.click(wx, wy);
+    await sleep(600);
+    await shot(page, 'wardrobe');
+    await page.close();
+  }
+
+  // 10. The in-game guide, on its kitchen page (the book button, then "next" three times).
+  {
+    const page = await open('/?scene=Cafe');
+    await sleep(1200);
+    const [bx, by] = await canvasToPage(page, 22, 20); // the guide button, top-left
+    await page.mouse.click(bx, by);
+    await sleep(500);
+    const [nx, ny] = await canvasToPage(page, W - 76, 560); // "next"
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.click(nx, ny);
+      await sleep(300);
+    }
+    await shot(page, 'guide');
+    await page.close();
+  }
+
+  // 11. The settings panel: music, ambience and cat volumes, mute and reset (the gear button).
+  {
+    const page = await open('/?scene=Cafe');
+    await sleep(1200);
+    const [gx, gy] = await canvasToPage(page, 56, 20); // the gear, next to the guide button
+    await page.mouse.click(gx, gy);
+    await sleep(500);
+    await shot(page, 'settings');
     await page.close();
   }
 } finally {

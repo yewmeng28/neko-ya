@@ -25,7 +25,12 @@ A cozy pixel-art café **for cats** for your phone: neighbourhood cats drop in a
   <tr>
     <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/kitchen.png" width="200" alt="The animated kitchen counter"><br><sub>The kitchen</sub></td>
     <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/decorate.png" width="200" alt="Decorating the café"><br><sub>Decorate</sub></td>
-    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/profile.png" width="200" alt="Yuki's profile and wardrobe"><br><sub>Cat profile</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/profile.png" width="200" alt="Yuki's profile card"><br><sub>Cat profile</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/wardrobe.png" width="200" alt="Yuki's wardrobe of hats and neckwear"><br><sub>Staff wardrobe</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/guide.png" width="200" alt="The in-game guide, kitchen page"><br><sub>How to play</sub></td>
+    <td align="center"><img src="https://yewmeng28.github.io/neko-ya/screenshots/settings.png" width="200" alt="The settings panel"><br><sub>Settings</sub></td>
   </tr>
 </table>
 
