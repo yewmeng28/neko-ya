@@ -155,11 +155,48 @@ try {
     await page.close();
   }
 
+  /** Convert a logical canvas point (0..360, 0..640) to page coordinates. */
+  async function canvasToPage(page, cx, cy) {
+    const box = await (await page.$('#game canvas')).boundingBox();
+    const s = box.width / W;
+    return [box.x + cx * s, box.y + cy * s];
+  }
+
   // 5. Every animation Mochi has, looping.
   {
     const page = await open('/?scene=Poses');
     await sleep(2500);
     await shot(page, 'gallery');
+    await page.close();
+  }
+
+  // 6. The animated kitchen counter, with Yuki trusted enough to work as barista.
+  {
+    const page = await open('/?scene=Kitchen&hearts=3');
+    await sleep(1200);
+    await shot(page, 'kitchen');
+    await page.close();
+  }
+
+  // 7. Decorate mode in the café, showing the furniture slots.
+  {
+    const page = await open('/?scene=Cafe&fish=50');
+    await sleep(1200);
+    const [dx, dy] = await canvasToPage(page, 46, 616); // the "decorate" button
+    await page.mouse.click(dx, dy);
+    await sleep(600);
+    await shot(page, 'decorate');
+    await page.close();
+  }
+
+  // 8. Yuki's profile card (hearts, mood, favourites, barista role and wardrobe).
+  {
+    const page = await open('/?scene=Play&cat=yuki&hearts=3');
+    await sleep(1200);
+    const [px, py] = await canvasToPage(page, W - 44, 28); // the "profile" button
+    await page.mouse.click(px, py);
+    await sleep(600);
+    await shot(page, 'profile');
     await page.close();
   }
 } finally {
