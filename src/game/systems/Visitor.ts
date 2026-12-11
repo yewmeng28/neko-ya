@@ -96,6 +96,11 @@ export class Visitor {
   private gift = 0;
   /** Added to their satisfaction (decoration such as an aquarium makes a visit a little nicer). Set by whoever creates the visit. */
   moodBonus = 0;
+  private petBonus = 0;
+  private petCount = 0;
+  private petCooldownMs = 0;
+  private petRelaxMs = 0;
+  private companyBonus = 0;
 
   constructor(
     readonly kind: VisitorKind,
@@ -130,9 +135,29 @@ export class Visitor {
     return this.state === 'waiting';
   }
 
+  /** Give a seated visitor a gentle pet. Shy strays warm up after the first pet; capped so spam-tapping does not max mood. */
+  pet(): { ok: boolean; shy: boolean } {
+    if (this.state !== 'waiting' && this.state !== 'eating' && this.state !== 'content') return { ok: false, shy: false };
+    if (this.petCooldownMs > 0) return { ok: false, shy: false };
+    this.petCooldownMs = 3000;
+    const shy = this.kind.id === 'stray' && this.petCount === 0;
+    this.petCount++;
+    this.petBonus = Math.min(0.12, this.petBonus + (shy ? 0.02 : 0.04));
+    if (!shy) this.petRelaxMs = 2000;
+    return { ok: true, shy };
+  }
+
+  /** Enjoy the company of nearby cats (residents or other visitors) while seated. */
+  tickCompany(dtMs: number, nearbyCats: number): void {
+    if (nearbyCats <= 0 || dtMs <= 0) return;
+    if (this.state !== 'waiting' && this.state !== 'content') return;
+    // Scales gently up to +0.08 over ~16 seconds of nearby company.
+    this.companyBonus = Math.min(0.08, this.companyBonus + (dtMs / 1000) * 0.005 * Math.min(2, nearbyCats));
+  }
+
   /** How content they are right now, 0..1 (what the gift will be based on). */
   get mood(): number {
-    return Math.min(1, satisfaction(this.fitOfSeat, this.fitOfDish, waitMood(this.waitedMs, this.cfg)) + this.moodBonus);
+    return Math.min(1, satisfaction(this.fitOfSeat, this.fitOfDish, waitMood(this.waitedMs, this.cfg)) + this.moodBonus + this.petBonus + this.companyBonus);
   }
 
   private enter(state: VisitorState): void {
@@ -144,6 +169,8 @@ export class Visitor {
     let event: VisitorOutput['event'] = null;
     let speed = 0;
     this.stateMs += dtMs;
+    if (this.petCooldownMs > 0) this.petCooldownMs = Math.max(0, this.petCooldownMs - dtMs);
+    if (this.petRelaxMs > 0) this.petRelaxMs = Math.max(0, this.petRelaxMs - dtMs);
 
     switch (this.state) {
       case 'entering':
@@ -227,7 +254,7 @@ export class Visitor {
         ? 'walk'
         : this.state === 'eating'
           ? 'eat'
-          : this.state === 'content'
+          : this.state === 'content' || (this.state === 'waiting' && this.petRelaxMs > 0)
             ? 'relaxed'
             : this.state === 'waiting' && this.dozing
               ? 'sleep'

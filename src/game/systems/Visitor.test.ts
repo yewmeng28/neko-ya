@@ -261,3 +261,33 @@ describe('VisitorSpawner', () => {
     expect(active).toBe(cfg.maxVisitors);
   });
 });
+
+describe('visitor petting and company', () => {
+  const settle = (kindId: string) => {
+    // Use a non-matching seat so mood starts below 1 and bonuses are visible.
+    const seat = { id: 'S0:0', x: 100, y: 350, facing: 1 as const, depth: 350, approach: { x: 100, y: 375 }, tags: [] as never[] };
+    const v = new Visitor(visitorKind(kindId), seat, 'milk', cfg, [{ x: 100, y: 350 }], () => 0.5);
+    v.update(100); // arrive -> settling
+    v.update(cfg.settleMs); // settling -> waiting
+    return v;
+  };
+
+  it('petting a seated visitor cheers them up with a cooldown, and strays are shy at first', () => {
+    const stray = settle('stray');
+    const before = stray.mood;
+    expect(stray.pet()).toEqual({ ok: true, shy: true });
+    expect(stray.mood).toBeGreaterThan(before);
+    expect(stray.pet().ok).toBe(false); // on cooldown
+    stray.update(3000);
+    expect(stray.pet()).toEqual({ ok: true, shy: false }); // warmed up
+  });
+
+  it('nearby cats give a gentle company mood bonus while seated', () => {
+    const v = settle('kitten');
+    const before = v.mood;
+    v.tickCompany(5000, 1);
+    expect(v.mood).toBeGreaterThan(before);
+    v.tickCompany(60000, 2);
+    expect(v.mood).toBeLessThanOrEqual(1);
+  });
+});

@@ -306,6 +306,10 @@ export class CafeScene extends Phaser.Scene {
       this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
     }
     for (const vc of [...this.visitorCats]) {
+      const nearby =
+        this.cats.filter((c) => Math.hypot(c.sprite.x - vc.sprite.x, c.sprite.y - vc.sprite.y) < 96).length +
+        this.visitorCats.filter((o) => o !== vc && Math.hypot(o.sprite.x - vc.sprite.x, o.sprite.y - vc.sprite.y) < 96).length;
+      vc.visitor.tickCompany(dt, nearby);
       const out = vc.update(dt);
       if (out.event === 'ordered') {
         audio.chirp();
@@ -384,17 +388,37 @@ export class CafeScene extends Phaser.Scene {
       return;
     }
     if (!v.isWaiting) {
+      const pet = v.pet();
+      if (pet.ok) {
+        this.petVisitorFeedback(vc, pet.shy);
+        return;
+      }
       vc.say(v.kind.lines.arrive);
       return;
     }
     if (!kitchen.hasDishFor(v.id)) {
-      vc.say(v.kind.lines.order);
+      const pet = v.pet();
+      if (pet.ok) {
+        this.petVisitorFeedback(vc, pet.shy);
+      } else {
+        vc.say(v.kind.lines.order);
+      }
       this.pulseCounter();
       return;
     }
     kitchen.serve(v.id);
     v.serve(v.order);
     audio.eat();
+  }
+
+  /** Visual & audio feedback when petting a visiting cat. */
+  private petVisitorFeedback(vc: VisitorCat, shy: boolean): void {
+    audio.chirp();
+    vc.say(shy ? '...' : 'purrr');
+    const emote = shy
+      ? this.add.text(vc.sprite.x, vc.sprite.y - 44, '·', { fontFamily: 'monospace', fontSize: '12px', color: '#f6ead3', stroke: '#3b2a20', strokeThickness: 3 }).setOrigin(0.5).setDepth(900)
+      : this.add.image(vc.sprite.x, vc.sprite.y - 46, UI_ICON.heart).setOrigin(0.5).setDepth(900);
+    this.tweens.add({ targets: emote, y: emote.y - 18, alpha: 0, duration: 900, onComplete: () => emote.destroy() });
   }
 
   /** The kitchen counter: tap it to go and prepare orders. A small badge shows how many wait and how many are ready. */
