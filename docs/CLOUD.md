@@ -41,18 +41,19 @@ Works exactly as described for In Too Deep: switch on *Allow manual linking* and
 | `profiles` | user | a display name (unused so far); created automatically |
 | `app_saves` | user × app × slot | the save as JSON, a revision number, the writing device's random id, timestamps |
 
-A player's data here: each cat's friendship, hunger, happiness, energy and position, the state of the food and water bowls, a random device id, and their account (an anonymous id, or their email). Players can delete their online data from the account screen (`delete_my_account()` removes the account and its saves). It is worth saying this in a privacy note if you publish the game.
+A player's data here: the whole café as the game saves it (each cat's friendship, hunger, happiness, energy and position; the bowls; fish, experience, pantry stock and upgrades; the furniture owned and where it stands; the regulars the café knows and the cats it has adopted; and the staff's hats), a random device id, and their account (an anonymous id, or their email). Players can delete their online data from the account screen (`delete_my_account()` removes the account and its saves). It is worth saying this in a privacy note if you publish the game.
 
 ## How syncing works
 
 - The cloud save is the game's normal save (`SaveData` in `src/game/save/SaveSchema.ts`) stored as JSON, so a cloud save goes through the same **validation and version migrations** as one loaded from the device: an older save is upgraded, a newer one is refused with a clear message.
 - The cloud row has a **revision**. The game remembers the revision it last synced and a fingerprint of the local progress.
-- **What counts as a change is friendship only.** Position, hunger and so on drift every second and mean nothing on another phone; syncing on them would rewrite the cloud save constantly. They travel along inside the save whenever friendship changes.
+- **What counts as a change is real progress only:** friendship, café experience and level, upgrades bought, furniture owned or moved, regulars met and cats adopted, and hats bought or changed. Position, hunger, fish and pantry stock drift every second and mean nothing on another phone; syncing on them would rewrite the cloud save constantly. They travel along inside the save whenever real progress changes.
   - only this device changed → it saves to the cloud (about every 15 s while friendship is growing, and when the player leaves the page);
   - only the cloud changed (you played on another phone) → it loads the cloud save, writes it to the device, and reloads;
   - **both** changed, or the first sign-in on a device that already has friends → it asks *"This device (Mochi 2/5 · Yuki 1/5) or the cloud?"* and never overwrites silently.
 - The write is a compare-and-swap in the database (`save_put`): if another device saved in between, nothing is written and the player is asked.
-- A fresh install (no friendships yet) signing in simply takes the cloud save.
+- A fresh install (nothing played yet) signing in simply takes the cloud save.
+- The row's `schema_version` is the game's save version when it was written (`CLOUD_SCHEMA_VERSION` in `src/cloud/gameSave.ts`). An older cloud save (any version since 1) is upgraded when it is loaded; one from a *newer* game is refused with a clear message and nothing on the device changes.
 - Offline is fine: progress stays on the device, the account screen says so, and it syncs when the connection returns.
 - **Export / Import** a save file on the same screen is the manual backup, and works even in a build with no Supabase settings.
 

@@ -10,8 +10,14 @@ import { levelOf } from '../game/systems/Economy';
 import { defaultRoom } from '../game/systems/Room';
 import { applySave, snapshotSave } from '../game/save/Persistence';
 import { defaultPosition } from '../game/save';
-import { parseSave, type ParseResult, type SaveData } from '../game/save/SaveSchema';
+import { parseSave, SAVE_VERSION, type ParseResult, type SaveData } from '../game/save/SaveSchema';
 import type { SaveAdapter } from './saveSync';
+
+/**
+ * The save version recorded with every cloud save (the `schema_version` column), so which version of the game wrote a row can be
+ * told at a glance. Always the game's current save version.
+ */
+export const CLOUD_SCHEMA_VERSION = SAVE_VERSION;
 
 /** The id this game is registered under in the shared Supabase project (see supabase/migrations). */
 export const APP_ID = 'neko-ya' as const;

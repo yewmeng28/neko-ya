@@ -1,6 +1,6 @@
 import { persistence } from '../game/save';
 import type { CloudClient, OAuthProvider } from './cloudClient';
-import { APP_ID, gameSaveAdapter } from './gameSave';
+import { APP_ID, CLOUD_SCHEMA_VERSION, gameSaveAdapter } from './gameSave';
 import { CloudSync } from './saveSync';
 import { SupabaseCloud } from './supabaseClient';
 import type { SaveData } from '../game/save/SaveSchema';
@@ -49,7 +49,7 @@ export function createGameCloud(onPulled: () => void): GameCloud | null {
     adapter: gameSaveAdapter(),
     storage: typeof localStorage === 'undefined' ? undefined : localStorage,
     deviceId: deviceId(),
-    schemaVersion: 2,
+    schemaVersion: CLOUD_SCHEMA_VERSION,
     onPulled,
   });
   return { client, sync, providers: parseProviders(import.meta.env.VITE_OAUTH_PROVIDERS as string | undefined) };
