@@ -108,3 +108,7 @@ export function inboundRoute(approach: { x: number; y: number }): { x: number; y
  * (Cats are drawn side-on, so "facing" is just left or right.)
  */
 export const BARISTA_POST: BowlSpot = { x: 262, y: 306, facing: -1 };
+/** Where the host greets arriving cats: in the clear aisle near the front of the room. */
+export const HOST_POST: BowlSpot = { x: 180, y: 540, facing: 1 };
+/** Where the runner waits by the serving shelf, ready to carry dishes to tables. */
+export const RUNNER_POST: BowlSpot = { x: 224, y: 314, facing: -1 };

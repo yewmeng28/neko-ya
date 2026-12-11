@@ -303,7 +303,7 @@ export class KitchenScene extends Phaser.Scene {
       }
     });
 
-    this.staffLine.setText(STAFF.map((r) => dutyLabel(r, staff.duty(r.catId))).join('\n'));
+    this.staffLine.setText(STAFF.filter((r) => r.kind === 'kitchen').map((r) => dutyLabel(r, staff.duty(r.catId))).join('\n'));
 
     for (const s of this.stations) {
       const job = kitchen.jobs[s.id];

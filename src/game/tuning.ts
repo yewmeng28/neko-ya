@@ -241,6 +241,13 @@ export interface StaffConfig {
   /** How long one dish takes a trial worker and a skilled one. */
   trialDishMs: number;
   skilledDishMs: number;
+  /** How long a ready dish waits on the shelf before a runner carries it out (trial vs skilled). */
+  runnerTrialMs: number;
+  runnerSkilledMs: number;
+  /** Mood bonus a host gives arriving visitors (trial vs skilled), plus extra comfort for shy strays. */
+  hostTrialBonus: number;
+  hostSkilledBonus: number;
+  hostShyBonus: number;
 }
 
 /**
@@ -422,6 +429,11 @@ export const TUNING = {
     noticeMs: 3000,
     trialDishMs: 16000,
     skilledDishMs: 8000,
+    runnerTrialMs: 5000,
+    runnerSkilledMs: 2500,
+    hostTrialBonus: 0.06,
+    hostSkilledBonus: 0.12,
+    hostShyBonus: 0.04,
   } satisfies StaffConfig,
   visitors: {
     walkSpeed: 34,

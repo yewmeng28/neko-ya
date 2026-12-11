@@ -34,7 +34,7 @@ export function residentProfile(def: CatDef, state: CatState): ResidentProfile {
   let roleText = isAdopted(def.id) ? 'Adopted resident' : 'Resident';
   if (role) {
     const level = levelFor(h.hearts, role);
-    roleText = level === 'none' ? `${role.role}, once she trusts you more` : `${role.role} (${level})`;
+    roleText = level === 'none' ? `${role.role}, once they trust you more` : `${role.role} (${level})`;
   }
   return {
     name: def.name,

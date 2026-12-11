@@ -14,6 +14,17 @@ export function levelFor(hearts: number, role: Pick<StaffRole, 'trialHearts' | '
 /** How long one dish takes her. */
 export const dishMs = (level: StaffLevel, cfg: StaffConfig): number => (level === 'skilled' ? cfg.skilledDishMs : cfg.trialDishMs);
 
+/** How long a ready dish waits before a runner delivers it. */
+export const runnerMs = (level: StaffLevel, cfg: StaffConfig): number => (level === 'skilled' ? cfg.runnerSkilledMs : cfg.runnerTrialMs);
+
+/** Mood bonus a host gives arriving visitors (shy visitors get extra comfort; training improves it). */
+export function hostBonus(level: StaffLevel, cfg: StaffConfig, isShy = false, speedFactor = 1): number {
+  const base = level === 'skilled' ? cfg.hostSkilledBonus : level === 'trial' ? cfg.hostTrialBonus : 0;
+  if (base <= 0) return 0;
+  const boost = speedFactor > 0 ? 1 / speedFactor : 1;
+  return (base + (isShy ? cfg.hostShyBonus : 0)) * boost;
+}
+
 export type DutyReason = 'working' | 'not-yet' | 'tired' | 'hungry';
 
 export interface Duty {
@@ -82,6 +93,8 @@ export class StaffSystem {
   private readonly lastDuty = new Map<string, Duty>();
   /** Cats who are standing at their post right now (reported by the scene). */
   private readonly present = new Set<string>();
+  /** Per-runner timer accumulating while a ready dish waits on the serving shelf. */
+  private readonly runnerTimer = new Map<string, number>();
 
   constructor(
     private readonly cfg: StaffConfig = TUNING.staff,
@@ -91,7 +104,10 @@ export class StaffSystem {
 
   setAtPost(catId: string, at: boolean): void {
     if (at) this.present.add(catId);
-    else this.present.delete(catId);
+    else {
+      this.present.delete(catId);
+      this.runnerTimer.delete(catId);
+    }
   }
 
   /** The last duty worked out for a cat (what the kitchen screen shows). */
@@ -99,9 +115,26 @@ export class StaffSystem {
     return this.lastDuty.get(catId);
   }
 
-  update(kitchen: Kitchen, cats: Record<string, StaffCat | undefined>): { directives: Record<string, StaffDirective>; started: { catId: string; ticket: Ticket }[] } {
+  /** Mood bonus from any host currently on duty and standing at their post. */
+  hostMoodBonus(isShy = false): number {
+    let total = 0;
+    for (const role of STAFF) {
+      if (role.kind !== 'host' || !this.present.has(role.catId)) continue;
+      const d = this.lastDuty.get(role.catId);
+      if (d?.onDuty) total += hostBonus(d.level, this.cfg, isShy, this.speedFactor(role.catId));
+    }
+    return total;
+  }
+
+  update(
+    kitchen: Kitchen,
+    cats: Record<string, StaffCat | undefined>,
+    dt = 0,
+    waitingVisitorIds: number[] = [],
+  ): { directives: Record<string, StaffDirective>; started: { catId: string; ticket: Ticket }[]; deliveries: { catId: string; visitorId: number }[] } {
     const directives: Record<string, StaffDirective> = {};
     const started: { catId: string; ticket: Ticket }[] = [];
+    const deliveries: { catId: string; visitorId: number }[] = [];
     for (const role of STAFF) {
       const cat = cats[role.catId];
       if (!cat) continue;
@@ -109,14 +142,33 @@ export class StaffSystem {
       if (!duty) this.duties.set(role.catId, (duty = new StaffDuty(role, this.cfg)));
       const d = duty.update(heartsOf(cat.friendship, TUNING.friendship).hearts, cat.energy, cat.hunger);
       this.lastDuty.set(role.catId, d);
-      const busy = kitchen.staffBusy(role.catId);
-      if (d.onDuty && !busy && this.present.has(role.catId)) {
-        const ticket = kitchen.staffTake(role.catId, role.stations, dishMs(d.level, this.cfg) * this.speedFactor(role.catId), this.cfg.noticeMs);
-        if (ticket) started.push({ catId: role.catId, ticket });
+      if (role.kind === 'kitchen') {
+        const busy = kitchen.staffBusy(role.catId);
+        if (d.onDuty && !busy && this.present.has(role.catId)) {
+          const ticket = kitchen.staffTake(role.catId, role.stations, dishMs(d.level, this.cfg) * this.speedFactor(role.catId), this.cfg.noticeMs);
+          if (ticket) started.push({ catId: role.catId, ticket });
+        }
+        directives[role.catId] = { atPost: d.onDuty || kitchen.staffBusy(role.catId), rest: d.reason === 'tired' };
+      } else if (role.kind === 'runner') {
+        const readyId = d.onDuty && this.present.has(role.catId) ? waitingVisitorIds.find((id) => kitchen.hasDishFor(id)) : undefined;
+        if (readyId !== undefined && dt > 0) {
+          const next = (this.runnerTimer.get(role.catId) ?? 0) + dt;
+          const need = runnerMs(d.level, this.cfg) * this.speedFactor(role.catId);
+          if (next >= need) {
+            deliveries.push({ catId: role.catId, visitorId: readyId });
+            this.runnerTimer.set(role.catId, 0);
+          } else {
+            this.runnerTimer.set(role.catId, next);
+          }
+        } else {
+          this.runnerTimer.set(role.catId, 0);
+        }
+        directives[role.catId] = { atPost: d.onDuty, rest: d.reason === 'tired' };
+      } else {
+        directives[role.catId] = { atPost: d.onDuty, rest: d.reason === 'tired' };
       }
-      directives[role.catId] = { atPost: d.onDuty || kitchen.staffBusy(role.catId), rest: d.reason === 'tired' };
     }
-    return { directives, started };
+    return { directives, started, deliveries };
   }
 }
 

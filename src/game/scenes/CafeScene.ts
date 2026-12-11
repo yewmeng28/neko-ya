@@ -196,10 +196,21 @@ export class CafeScene extends Phaser.Scene {
     for (const e of kitchen.update(this.transitioning ? 0 : dt)) {
       if (e.type === 'ready' || e.type === 'stage') audio.chirp();
     }
-    const directives = staff.update(
+    const waitingIds = this.visitorCats.filter((vc) => vc.visitor.state === 'waiting').map((vc) => vc.visitor.id);
+    const staffOut = staff.update(
       kitchen,
       Object.fromEntries(this.cats.map((c) => [c.id, catStateFor(c.id)])),
-    ).directives;
+      this.transitioning ? 0 : dt,
+      waitingIds,
+    );
+    const directives = staffOut.directives;
+    for (const del of staffOut.deliveries) {
+      const vc = this.visitorCats.find((v) => v.visitor.id === del.visitorId);
+      if (vc && kitchen.hasDishFor(del.visitorId)) {
+        this.serveVisitor(vc);
+        this.toast(`${catDef(del.catId).name} delivered ${menuItem(vc.visitor.order).name}!`, 0);
+      }
+    }
     if (room.version !== this.renderedVersion) {
       this.renderRoom();
       this.moveCatsOffFurniture();
@@ -290,7 +301,7 @@ export class CafeScene extends Phaser.Scene {
         visitor.regularId = arrival.regular.id; // a friend returning, known by name
         visitor.name = arrival.regular.name;
       }
-      visitor.moodBonus = room.visitorMoodBonus; // decoration makes a visit nicer
+      visitor.moodBonus = room.visitorMoodBonus + staff.hostMoodBonus(arrival.kind.id === 'stray'); // decoration and a friendly host make a visit nicer
       visitors.push({ visitor, coatId: arrival.coatId });
       this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
     }

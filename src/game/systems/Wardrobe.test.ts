@@ -65,9 +65,9 @@ describe('wearing', () => {
   it('only what is owned, and only staff, can be dressed', () => {
     const w = dressed();
     expect(w.wear('yuki', 'bow-tie')).toEqual({ ok: false, reason: 'not-owned' });
-    expect(w.wear('mochi', 'apron')).toEqual({ ok: false, reason: 'not-staff' }); // a resident, but not staff
+    expect(w.wear('adopted-stray', 'apron')).toEqual({ ok: false, reason: 'not-staff' }); // a resident, but not staff
     expect(w.wear('yuki', 'crown')).toEqual({ ok: false, reason: 'unknown' });
-    expect(w.wornBy('mochi')).toEqual({});
+    expect(w.wornBy('adopted-stray')).toEqual({});
   });
   it('a piece is worn by one cat at a time: it moves', async () => {
     const { STAFF } = await import('../data/staff');

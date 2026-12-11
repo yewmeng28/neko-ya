@@ -21,7 +21,7 @@ describe('a resident\'s profile', () => {
     expect(p.fullness).toBeCloseTo(0.75);
     expect(p.happiness).toBe(0.6);
     expect(p.energy).toBe(0.4);
-    expect(p.role).toBe('Resident');
+    expect(p.role).toMatch(/Host.*trust/);
   });
   it('hearts and progress follow friendship', () => {
     const p = residentProfile(catDef('mochi'), state({ friendship: HEART * 2.5 }));
@@ -34,7 +34,7 @@ describe('a resident\'s profile', () => {
     expect([p.fullness, p.happiness, p.energy]).toEqual([0, 0, 1]);
   });
   it('Yuki\'s role says what she can do for the player, and what she needs first', () => {
-    expect(residentProfile(catDef('yuki'), state({ friendship: 0 })).role).toMatch(/Barista.*trusts/);
+    expect(residentProfile(catDef('yuki'), state({ friendship: 0 })).role).toMatch(/Barista.*trust/);
     expect(residentProfile(catDef('yuki'), state({ friendship: HEART * 2 })).role).toBe('Barista (trial)');
     expect(residentProfile(catDef('yuki'), state({ friendship: HEART * 4 })).role).toBe('Barista (skilled)');
   });

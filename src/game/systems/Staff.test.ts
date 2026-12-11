@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Autonomy, type AutonomyContext } from './Autonomy';
 import { Kitchen } from './Kitchen';
-import { dishMs, dutyLabel, levelFor, StaffDuty, StaffSystem } from './Staff';
+import { dishMs, dutyLabel, hostBonus, levelFor, runnerMs, StaffDuty, StaffSystem } from './Staff';
 import { BARISTA_POST, MOCHI_START, OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { NEUTRAL_TRAITS } from '../data/cats';
 import { STAFF, staffRole } from '../data/staff';
@@ -225,5 +225,43 @@ describe('training', () => {
     const r = sys.update(k, { yuki: { friendship: HEARTS(2), energy: 1, hunger: 0.1 } });
     expect(r.started.length).toBe(1);
     expect(k.jobs.pot?.staff?.totalMs).toBe(cfg.trialDishMs * 0.5);
+  });
+});
+
+describe('host and runner roles', () => {
+  const trusted = { friendship: HEARTS(2), energy: 0.9, hunger: 0.2 };
+  const skilled = { friendship: HEARTS(4), energy: 0.9, hunger: 0.2 };
+
+  it('Mochi (host) boosts visitor mood while on duty at his post, and comforts shy strays extra', () => {
+    const sys = new StaffSystem(cfg);
+    const k = new Kitchen();
+    sys.update(k, { mochi: trusted });
+    expect(sys.hostMoodBonus(false)).toBe(0); // not at post yet
+    sys.setAtPost('mochi', true);
+    expect(sys.hostMoodBonus(false)).toBeCloseTo(cfg.hostTrialBonus);
+    expect(sys.hostMoodBonus(true)).toBeCloseTo(cfg.hostTrialBonus + cfg.hostShyBonus);
+    sys.update(k, { mochi: skilled });
+    expect(sys.hostMoodBonus(false)).toBeCloseTo(cfg.hostSkilledBonus);
+    expect(hostBonus('skilled', cfg, false, 0.75)).toBeGreaterThan(hostBonus('skilled', cfg, false, 1));
+  });
+
+  it('Kuro (runner) delivers ready dishes from the shelf once on duty at his post', () => {
+    const sys = new StaffSystem(cfg);
+    const k = new Kitchen();
+    k.addTicket(7, 'milk', 'grey');
+    k.update(cfg.noticeMs);
+    k.staffTake('yuki', yuki.stations, 1000, cfg.noticeMs);
+    k.update(1000); // dish for visitor 7 is now ready on the shelf
+    expect(k.hasDishFor(7)).toBe(true);
+
+    sys.setAtPost('kuro', true);
+    const r1 = sys.update(k, { kuro: trusted }, runnerMs('trial', cfg) - 100, [7]);
+    expect(r1.deliveries).toEqual([]);
+    const r2 = sys.update(k, { kuro: trusted }, 100, [7]);
+    expect(r2.deliveries).toEqual([{ catId: 'kuro', visitorId: 7 }]);
+  });
+
+  it('a skilled or trained runner delivers faster than a trial runner', () => {
+    expect(runnerMs('skilled', cfg)).toBeLessThan(runnerMs('trial', cfg));
   });
 });
