@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, view } from '../constants';
 import { TEX } from '../art/keys';
 import { CatSprite } from '../entities/CatSprite';
 import { CatSelection } from '../systems/CatSelection';
 import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
-import { clampPan } from '../systems/zoom';
+import { clampPanView } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
 import { ANNEX_OFFSET, FOOD_BOWL, FOOD_SPOT, OBSTACLES, WALK_BOUNDS, WATER_BOWL, WATER_SPOT, inboundRoute, type RoomId } from '../data/cafeLayout';
 import { clearSpotFor } from '../systems/geometry';
@@ -149,7 +149,7 @@ export class CafeScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.resetFX();
     cam.setZoom(1);
-    cam.setScroll(0, 0);
+    cam.setScroll(0, -view.top);
 
     this.drawRoom();
     if (this.isMain) {
@@ -442,7 +442,7 @@ export class CafeScene extends Phaser.Scene {
   /** Dive into the counter, then fade into the kitchen screen. */
   private openKitchen(): void {
     this.transitioning = true;
-    const target = clampPan(COUNTER_FOCUS.x, COUNTER_FOCUS.y, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const target = clampPanView(COUNTER_FOCUS.x, COUNTER_FOCUS.y, ZOOM_IN, LOGICAL_WIDTH, view.top, view.height);
     const cam = this.cameras.main;
     cam.pan(target.x, target.y, ZOOM_MS, 'Sine.easeInOut');
     cam.zoomTo(ZOOM_IN, ZOOM_MS, 'Sine.easeInOut');
@@ -630,7 +630,7 @@ export class CafeScene extends Phaser.Scene {
     this.add.image(LOGICAL_WIDTH - 44, 176, TEX.plant).setOrigin(0).setDepth(2).setFlipX(true);
     this.add.image(LOGICAL_WIDTH / 2, 330, TEX.rug).setDepth(3);
     // A softer, greener light than the café's, and the doorway back to it on the left.
-    this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.sage, 0.1).setOrigin(0).setDepth(1001);
+    this.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, PAL.sage, 0.1).setOrigin(0).setDepth(1001);
     this.renderRoom();
   }
 
@@ -779,7 +779,7 @@ export class CafeScene extends Phaser.Scene {
   private openPlay(cat: CatSprite): void {
     this.transitioning = true;
     this.selection.select(cat);
-    const target = clampPan(cat.x, cat.y - 24, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const target = clampPanView(cat.x, cat.y - 24, ZOOM_IN, LOGICAL_WIDTH, view.top, view.height);
     const cam = this.cameras.main;
     cam.pan(target.x, target.y, ZOOM_MS, 'Sine.easeInOut');
     cam.zoomTo(ZOOM_IN, ZOOM_MS, 'Sine.easeInOut');
@@ -792,13 +792,13 @@ export class CafeScene extends Phaser.Scene {
     this.transitioning = true;
     const cat = this.cats.find((c) => c.id === this.returnCatId)?.sprite ?? this.cats[0].sprite;
     const focus = this.fromKitchen ? COUNTER_FOCUS : { x: cat.x, y: cat.y - 24 };
-    const target = clampPan(focus.x, focus.y, ZOOM_IN, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    const target = clampPanView(focus.x, focus.y, ZOOM_IN, LOGICAL_WIDTH, view.top, view.height);
     const cam = this.cameras.main;
     cam.setZoom(ZOOM_IN);
     cam.centerOn(target.x, target.y);
     cam.fadeIn(250, 0, 0, 0);
     this.time.delayedCall(200, () => {
-      cam.pan(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2, ZOOM_MS, 'Sine.easeInOut');
+      cam.pan(LOGICAL_WIDTH / 2, view.height / 2 - view.top, ZOOM_MS, 'Sine.easeInOut');
       cam.zoomTo(1, ZOOM_MS, 'Sine.easeInOut');
     });
     this.time.delayedCall(200 + ZOOM_MS + 50, () => {
@@ -808,10 +808,10 @@ export class CafeScene extends Phaser.Scene {
 
   private drawRoom(): void {
     // Wall, wainscot, baseboard, floor as tiled sprites (cheap, crisp).
-    this.add.tileSprite(0, 0, LOGICAL_WIDTH, WAINSCOT_TOP, TEX.wall).setOrigin(0);
+    this.add.tileSprite(0, -view.top, LOGICAL_WIDTH, WAINSCOT_TOP + view.top, TEX.wall).setOrigin(0);
     this.add.tileSprite(0, WAINSCOT_TOP, LOGICAL_WIDTH, WALL_BOTTOM - WAINSCOT_TOP, TEX.wainscot).setOrigin(0);
     this.add.tileSprite(0, WALL_BOTTOM - 8, LOGICAL_WIDTH, 8, TEX.baseboard).setOrigin(0);
-    this.add.tileSprite(0, WALL_BOTTOM, LOGICAL_WIDTH, LOGICAL_HEIGHT - WALL_BOTTOM, TEX.floor).setOrigin(0);
+    this.add.tileSprite(0, WALL_BOTTOM, LOGICAL_WIDTH, LOGICAL_HEIGHT - WALL_BOTTOM + view.bottom, TEX.floor).setOrigin(0);
     // Soft ambient-occlusion shadow where the back wall meets the wooden floorboards.
     this.add.rectangle(0, WALL_BOTTOM, LOGICAL_WIDTH, 6, PAL.outline, 0.14).setOrigin(0).setDepth(1);
   }
@@ -910,7 +910,7 @@ export class CafeScene extends Phaser.Scene {
 
     // Soft warm kissaten tint over everything.
     this.add
-      .rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.lampGlow, 0.06)
+      .rectangle(0, -view.top, LOGICAL_WIDTH, view.height, PAL.lampGlow, 0.06)
       .setOrigin(0)
       .setDepth(1000);
     void TILE;

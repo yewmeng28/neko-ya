@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { audio } from '../audio/audio';
 import { slot, type SlotSize } from '../data/cafeLayout';
@@ -53,7 +53,7 @@ export class FurniturePanel {
       label(24, y + 8, f.blurb, 9, PAL.outlineSoft, 0);
     };
 
-    add(scene.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
+    add(scene.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
     add(scene.add.rectangle(12, 36, 336, 570, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline).setDepth(D + 1));
     label(24, 56, s.name, 13, PAL.outline, 0);
     label(24, 74, `a ${SIZE_NAME[s.size]}`, 9, PAL.outlineSoft, 0);

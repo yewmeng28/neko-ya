@@ -5,6 +5,7 @@ import { audio } from './game/audio/audio';
 import { persistence } from './game/save';
 import { startCloud } from './cloud';
 import { initAccount } from './ui/account';
+import { layoutView } from './game/constants';
 
 // Audio must be unlocked by a real user gesture on iOS; this hooks the first touch.
 audio.restoreSettings();
@@ -21,6 +22,7 @@ async function start(): Promise<void> {
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => undefined);
   }
+  measureView();
   const game = new Phaser.Game(createGameConfig('game'));
   keepFitted(game);
 }
@@ -37,6 +39,19 @@ function keepFitted(game: Phaser.Game): void {
   window.addEventListener('pageshow', refit);
   window.visualViewport?.addEventListener('resize', refit);
   for (const ms of [50, 300, 1000, 2500]) setTimeout(refit, ms);
+}
+
+/** Size the canvas to the whole screen, and keep the content clear of the notch and home bar (see layoutView). */
+function measureView(): void {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const top = parseFloat(cs.paddingTop) || 0;
+  const bottom = parseFloat(cs.paddingBottom) || 0;
+  probe.remove();
+  const stage = document.getElementById('stage');
+  layoutView(stage?.clientWidth || window.innerWidth, stage?.clientHeight || window.innerHeight, top, bottom);
 }
 
 void start();

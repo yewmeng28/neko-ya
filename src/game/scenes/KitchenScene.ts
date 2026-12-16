@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { UI_ICON } from '../art/uiArt';
 import { atlasKey } from '../art/atlas';
@@ -106,7 +106,7 @@ export class KitchenScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.resetFX();
     cam.setZoom(1);
-    cam.setScroll(0, 0);
+    cam.setScroll(0, -view.top);
     cam.fadeIn(250, 0, 0, 0);
 
     this.drawBackdrop();
@@ -152,11 +152,11 @@ export class KitchenScene extends Phaser.Scene {
 
   private drawBackdrop(): void {
     // Rich honey-wood counter surface for stations.
-    this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.walnutDark).setOrigin(0);
+    this.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, PAL.walnutDark).setOrigin(0);
     // Warm cream subway-tile backsplash behind the order rail.
     const g = this.add.graphics();
     g.fillStyle(PAL.creamShade, 1);
-    g.fillRect(0, 0, LOGICAL_WIDTH, 130);
+    g.fillRect(0, -view.top, LOGICAL_WIDTH, 130 + view.top);
     g.fillStyle(PAL.cream, 1);
     for (let row = 0; row < 8; row++) {
       const y = row * 16;
@@ -166,7 +166,7 @@ export class KitchenScene extends Phaser.Scene {
       }
     }
     // Wooden order rail trim & counter lip.
-    this.add.rectangle(0, 0, LOGICAL_WIDTH, 38, PAL.walnut).setOrigin(0);
+    this.add.rectangle(0, -view.top, LOGICAL_WIDTH, 38 + view.top, PAL.walnut).setOrigin(0);
     this.add.rectangle(0, 36, LOGICAL_WIDTH, 2, PAL.honeyLight, 0.45).setOrigin(0);
     this.add.rectangle(0, 128, LOGICAL_WIDTH, 6, PAL.honey).setOrigin(0);
     this.add.rectangle(0, 134, LOGICAL_WIDTH, 3, PAL.walnutDeep).setOrigin(0);
@@ -174,7 +174,7 @@ export class KitchenScene extends Phaser.Scene {
     this.add.rectangle(0, 444, LOGICAL_WIDTH, 110, PAL.walnut).setOrigin(0);
     this.add.rectangle(0, 444, LOGICAL_WIDTH, 3, PAL.honeyLight, 0.5).setOrigin(0);
     // Warm kissaten lighting tint.
-    this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.lampGlow, 0.05).setOrigin(0).setDepth(1000);
+    this.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, PAL.lampGlow, 0.05).setOrigin(0).setDepth(1000);
   }
 
   /** A card: a tinted box with a cat portrait, the dish's name and a short note. Order tickets are tappable. */
@@ -239,7 +239,7 @@ export class KitchenScene extends Phaser.Scene {
     };
     const D = 2000;
     // A dim backdrop that also swallows taps, so nothing underneath is pressed by accident.
-    add(this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
+    add(this.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
     add(this.add.rectangle(12, 36, 336, 570, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline).setDepth(D + 1));
     const label = (x: number, y: number, s: string, size = 11, colour: number = PAL.outline, originX = 0.5) =>
       add(text(this, x, y, s, size, colour).setOrigin(originX, 0.5).setDepth(D + 2));

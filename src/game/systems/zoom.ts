@@ -17,3 +17,12 @@ export function clampPan(
     y: Math.min(worldH - halfH, Math.max(halfH, y)),
   };
 }
+
+/**
+ * clampPan for a canvas taller than the content: the content's y=0 sits at `top` down the canvas, and the canvas is `height` tall.
+ * Coordinates stay in content space, and the visible window may reach into the backdrop that extends past the content.
+ */
+export function clampPanView(x: number, y: number, zoom: number, worldW: number, top: number, height: number): { x: number; y: number } {
+  const p = clampPan(x, y + top, zoom, worldW, height);
+  return { x: p.x, y: p.y - top };
+}

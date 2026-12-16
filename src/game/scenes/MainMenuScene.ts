@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { openAccount } from '../../ui/account';
 import { GuidePanel } from '../ui/GuidePanel';
@@ -22,6 +22,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.guide = new GuidePanel(this);
     const cx = LOGICAL_WIDTH / 2;
     this.cameras.main.setBackgroundColor(css(PAL.outline));
+    this.cameras.main.setScroll(0, -view.top);
 
     this.add
       .text(cx, 220, 'Neko-ya', { fontFamily: 'monospace', fontSize: '40px', color: css(PAL.cream) })

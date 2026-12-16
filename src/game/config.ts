@@ -7,7 +7,7 @@ import { PlayScene } from './scenes/PlayScene';
 import { KitchenScene } from './scenes/KitchenScene';
 import { PosesScene } from './scenes/PosesScene';
 
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './constants';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, view } from './constants';
 
 export { LOGICAL_HEIGHT, LOGICAL_WIDTH };
 
@@ -16,7 +16,7 @@ export function createGameConfig(parent: string): Phaser.Types.Core.GameConfig {
     type: Phaser.AUTO,
     parent,
     width: LOGICAL_WIDTH,
-    height: LOGICAL_HEIGHT,
+    height: view.height,
     backgroundColor: '#3b2a20',
     // We use our own Web Audio system (src/game/audio) so Phaser's audio is switched off.
     audio: { noAudio: true },

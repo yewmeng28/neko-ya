@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { drawPixelBox } from '../art/uiArt';
 import { GUIDE } from '../data/guide';
@@ -55,7 +55,7 @@ export class GuidePanel {
     };
 
     // A dimmed backdrop that swallows taps, and the rounded wooden-framed parchment card.
-    add(scene.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.65).setOrigin(0).setDepth(D).setInteractive());
+    add(scene.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, 0x000000, 0.65).setOrigin(0).setDepth(D).setInteractive());
     add(drawPixelBox(scene, 12, 36, 336, 570, PAL.cream, D + 1, { border: PAL.walnutDeep, highlight: PAL.creamWarm, shade: PAL.creamShade }));
 
     const page = GUIDE[this.page];

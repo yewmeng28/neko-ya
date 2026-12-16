@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { TEX } from '../art/keys';
 import { CatSprite } from '../entities/CatSprite';
@@ -125,7 +125,7 @@ export class PlayScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.resetFX();
     cam.setZoom(1);
-    cam.setScroll(0, 0);
+    cam.setScroll(0, -view.top);
     cam.fadeIn(300, 0, 0, 0);
     this.drawBackdrop();
 
@@ -195,10 +195,10 @@ export class PlayScene extends Phaser.Scene {
   /** Warm wall, plank floor, a rug, a window and a bit of furniture. Backdrop pixels are 3x; the cat is 6x. */
   private drawBackdrop(): void {
     const W = LOGICAL_WIDTH;
-    this.add.tileSprite(0, 0, W, 300, TEX.wall).setOrigin(0).setTileScale(3);
+    this.add.tileSprite(0, -view.top, W, 300 + view.top, TEX.wall).setOrigin(0).setTileScale(3);
     this.add.tileSprite(0, 300, W, 48, TEX.wainscot).setOrigin(0).setTileScale(3);
     this.add.tileSprite(0, 348, W, 24, TEX.baseboard).setOrigin(0).setTileScale(3);
-    this.add.tileSprite(0, 372, W, LOGICAL_HEIGHT - 372, TEX.floor).setOrigin(0).setTileScale(3);
+    this.add.tileSprite(0, 372, W, LOGICAL_HEIGHT - 372 + view.bottom, TEX.floor).setOrigin(0).setTileScale(3);
     // Soft ambient-occlusion shadow where the wall meets the floor.
     this.add.rectangle(0, 372, W, 12, PAL.outline, 0.14).setOrigin(0).setDepth(1);
 
@@ -222,7 +222,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     // The same soft warm tint as the café.
-    this.add.rectangle(0, 0, W, LOGICAL_HEIGHT, PAL.lampGlow, 0.06).setOrigin(0).setDepth(1000);
+    this.add.rectangle(0, -view.top, W, view.height, PAL.lampGlow, 0.06).setOrigin(0).setDepth(1000);
   }
 
   /** Touch the cat to start petting; drag over him to pet. The back button leaves. */

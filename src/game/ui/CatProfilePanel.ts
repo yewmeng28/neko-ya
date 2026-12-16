@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { atlasKey } from '../art/atlas';
 import { audio } from '../audio/audio';
@@ -70,7 +70,7 @@ export class CatProfilePanel {
       this.objects.push(o);
       return o;
     };
-    add(scene.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
+    add(scene.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
     add(scene.add.rectangle(12, 36, 336, 570, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline).setDepth(D + 1));
     const label = (x: number, y: number, text: string, size = 11, colour: number = PAL.outline, originX = 0.5, wrap = 0) =>
       add(

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../constants';
+import { LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { audio } from '../audio/audio';
 import { SLOTS } from '../data/cafeLayout';
@@ -55,7 +55,7 @@ export class ExpansionPanel {
       if (enabled) box.setInteractive({ useHandCursor: true }).on('pointerdown', onTap);
     };
 
-    add(scene.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
+    add(scene.add.rectangle(0, -view.top, LOGICAL_WIDTH, view.height, 0x000000, 0.6).setOrigin(0).setDepth(D).setInteractive());
     add(scene.add.rectangle(12, 36, 336, 570, PAL.cream).setOrigin(0).setStrokeStyle(2, PAL.outline).setDepth(D + 1));
     label(24, 58, 'Expand the café', 14, PAL.outline, 0);
     label(336, 58, `fish ${economy.fish} · lv ${economy.level}`, 11, PAL.terracotta, 1);
