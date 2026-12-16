@@ -198,3 +198,34 @@ describe('snapshot', () => {
     expect(freshEconomy().fish).toBe(0);
   });
 });
+
+describe('expansions', () => {
+  it('cost fish, need the café level and the one before, and make room for more cats', () => {
+    const e = new Economy();
+    e.earn(1000);
+    expect(e.canBuyUpgrade('expand-nook')).toEqual({ ok: false, reason: 'level' });
+    e.addXp(cfg.levelXp[1]);
+    expect(e.extraVisitors).toBe(0);
+    expect(e.extraResidents).toBe(0);
+    expect(e.expansions.size).toBe(0);
+    expect(e.canBuyUpgrade('expand-terrace')).toEqual({ ok: false, reason: 'requires' });
+    expect(e.buyUpgrade('expand-nook')).toEqual({ ok: true });
+    expect(e.fish).toBe(1000 - 80);
+    expect([...e.expansions]).toEqual(['expand-nook']);
+    expect(e.extraVisitors).toBe(1);
+    expect(e.extraResidents).toBe(1);
+    e.addXp(cfg.levelXp[2]);
+    expect(e.buyUpgrade('expand-terrace')).toEqual({ ok: true });
+    expect(e.extraVisitors).toBe(2);
+    expect(e.extraResidents).toBe(2);
+  });
+  it('they raise the number of guests at once on top of what the level allows', () => {
+    expect(visitorLimit(3, cfg, 2)).toBe(visitorLimit(3) + 2);
+    expect(visitorLimit(5, cfg, 2)).toBeLessThanOrEqual(TUNING.visitors.maxVisitors);
+  });
+  it('are not mistaken for pantry upgrades or training', () => {
+    const e = new Economy();
+    expect(e.stockCap).toBe(8);
+    expect(e.trainingFactor('yuki')).toBe(1);
+  });
+});

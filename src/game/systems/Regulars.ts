@@ -103,17 +103,17 @@ export class Regulars {
   }
 
   /** Can this regular be invited to stay, given how many resident cats there are and the café's level? */
-  canAdopt(id: string, level: number, residents: number): AdoptCheck {
+  canAdopt(id: string, level: number, residents: number, extraRoom = 0): AdoptCheck {
     const r = this.get(id);
     if (!r) return { ok: false, reason: 'unknown' };
     if (this.hearts(r) < this.cfg.adoptHearts) return { ok: false, reason: 'trust' };
-    if (residents >= residentCap(level, this.cfg)) return { ok: false, reason: 'room' };
+    if (residents >= residentCap(level, this.cfg) + extraRoom) return { ok: false, reason: 'room' };
     return { ok: true };
   }
 
   /** Invite a regular to stay. They stop being a regular and become an adopted cat. Null if they cannot be adopted. */
-  adopt(id: string, level: number, residents: number): AdoptedCat | null {
-    if (!this.canAdopt(id, level, residents).ok) return null;
+  adopt(id: string, level: number, residents: number, extraRoom = 0): AdoptedCat | null {
+    if (!this.canAdopt(id, level, residents, extraRoom).ok) return null;
     const r = this.get(id)!;
     const cat: AdoptedCat = { id: `cat-${r.id}`, name: r.name, kindId: r.kindId, coatId: r.coatId, favourite: r.favourite };
     this.state.regulars = this.state.regulars.filter((x) => x.id !== id);

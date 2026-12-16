@@ -7,13 +7,14 @@ import { CatAutonomy } from '../systems/CatAutonomy';
 import { startBlinking } from '../systems/blink';
 import { clampPan } from '../systems/zoom';
 import { catStateFor } from '../state/catState';
-import { FOOD_BOWL, FOOD_SPOT, OBSTACLES, SLOTS, WALK_BOUNDS, WATER_BOWL, WATER_SPOT, inboundRoute } from '../data/cafeLayout';
+import { ANNEX_OFFSET, FOOD_BOWL, FOOD_SPOT, OBSTACLES, WALK_BOUNDS, WATER_BOWL, WATER_SPOT, inboundRoute, type RoomId } from '../data/cafeLayout';
 import { clearSpotFor } from '../systems/geometry';
 import { room } from '../state/roomState';
 import { FurniturePanel } from '../ui/FurniturePanel';
 import { CatProfilePanel } from '../ui/CatProfilePanel';
 import { GuidePanel } from '../ui/GuidePanel';
 import { Toasts } from '../ui/Toasts';
+import { ExpansionPanel } from '../ui/ExpansionPanel';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { persistence } from '../save';
 import { regulars } from '../state/regularsState';
@@ -60,6 +61,10 @@ const ZOOM_MS = 450;
 const COUNTER_FOCUS = { x: 272, y: 212 };
 
 export interface CafeData {
+  /** Which room to show: the main café (the default) or the annex. */
+  room?: RoomId;
+  /** True when arriving through the passage from the other room: fade in. */
+  arrived?: boolean;
   /** True when arriving back from the play screen: zoom back out instead of just appearing. */
   fromPlay?: boolean;
   /** True when arriving back from the kitchen counter: zoom back out from the counter. */
@@ -98,6 +103,11 @@ export class CafeScene extends Phaser.Scene {
   private profile!: CatProfilePanel;
   private guide!: GuidePanel;
   private toasts!: Toasts;
+  private expansion!: ExpansionPanel;
+  /** Which room this scene is showing, and the things that only appear once the annex exists (the arrow and the doorway). */
+  private roomId: RoomId = 'main';
+  private arrived = false;
+  private passageObjects: Phaser.GameObjects.GameObject[] = [];
   private settings!: SettingsPanel;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
@@ -122,6 +132,9 @@ export class CafeScene extends Phaser.Scene {
     this.renderedVersion = -1;
     this.decorating = false;
     this.markers = [];
+    this.passageObjects = [];
+    this.roomId = data?.room ?? 'main';
+    this.arrived = !!data?.arrived;
     residentSeats.clear(); // the new sprites have claimed nothing yet
     resetStaff(); // nobody is at their post until the new sprites have walked there
     this.fromPlay = !!data?.fromPlay;
@@ -139,9 +152,13 @@ export class CafeScene extends Phaser.Scene {
     cam.setScroll(0, 0);
 
     this.drawRoom();
-    this.drawFurniture();
-    this.drawBowls();
-    this.drawCats();
+    if (this.isMain) {
+      this.drawFurniture();
+      this.drawBowls();
+      this.drawCats();
+    } else {
+      this.drawAnnexDecor();
+    }
     this.drawVisitors();
     this.drawLighting();
     this.drawHud();
@@ -149,6 +166,7 @@ export class CafeScene extends Phaser.Scene {
     this.profile = new CatProfilePanel(this, { onAdopt: (id) => this.adopt(id) });
     this.guide = new GuidePanel(this);
     this.toasts = new Toasts(this, LOGICAL_WIDTH / 2, 64);
+    this.expansion = new ExpansionPanel(this, (id) => this.toast(id === 'expand-nook' ? 'The annex is open: use the arrow at the edge' : 'More annex spots: tap "decorate" there'));
     this.settings = new SettingsPanel(this, {
       onReset: () => {
         void persistence.reset().then(() => location.reload());
@@ -157,9 +175,11 @@ export class CafeScene extends Phaser.Scene {
     this.drawDecorateButton();
     this.drawRosterButton();
     this.drawGuideButton();
+    this.drawExpandButton();
     this.drawSettingsButton();
+    this.drawRoomArrow();
     this.setupInput();
-    if (hooksEnabled()) {
+    if (hooksEnabled() && this.isMain) {
       // Read-only hook for the screenshot script (scripts/screenshots.mjs); see debug/DebugOverlay.ts.
       // It always points at the first cat (Mochi), whoever else is in the room.
       const first = this.cats[0].sprite;
@@ -170,7 +190,7 @@ export class CafeScene extends Phaser.Scene {
       };
       (window as unknown as { __neko?: NekoHooks }).__neko = hooks;
     }
-    if (debugEnabled()) {
+    if (debugEnabled() && this.isMain) {
       this.debug = new DebugOverlay(
         this,
         this.cats.map((c) => c.sprite),
@@ -187,6 +207,7 @@ export class CafeScene extends Phaser.Scene {
     }
     this.events.once('shutdown', () => this.cats.forEach((c) => this.saveCatState(c)));
     if (this.fromPlay || this.fromKitchen) this.zoomBackOut();
+    else if (this.arrived) cam.fadeIn(220, 0, 0, 0); // came through the passage from the other room
   }
 
   update(time: number, delta: number): void {
@@ -214,14 +235,15 @@ export class CafeScene extends Phaser.Scene {
       }
     }
     if (room.version !== this.renderedVersion) {
+      this.refreshPassage();
       this.renderRoom();
       this.moveCatsOffFurniture();
       if (this.decorating) this.drawMarkers();
     }
-    this.refreshKitchenBadge();
+    if (this.isMain) this.refreshKitchenBadge();
     const visitorSpots = this.updateVisitors(this.transitioning ? 0 : dt);
     const taken = takenSeats();
-    const seats = room.seats().filter((s) => !taken.has(s.id)); // the free ones, for a resident who fancies a seat
+    const seats = room.seats().filter((s) => s.room === 'main' && !taken.has(s.id)); // the free ones in this room, for a resident who fancies a seat (residents live in the main room)
     for (const cat of this.cats) {
       const st = catStateFor(cat.id);
       // Hungrier and a little less happy, only while the game is being played (a scratching post slows the fading).
@@ -260,7 +282,7 @@ export class CafeScene extends Phaser.Scene {
 
   /** Bring back the visitors who are already in the café (e.g. after the play screen). */
   private drawVisitors(): void {
-    for (const v of visitors) this.visitorCats.push(new VisitorCat(this, v.visitor, v.coatId));
+    for (const v of visitors) this.visitorCats.push(new VisitorCat(this, v.visitor, v.coatId, this.worldOffset));
   }
 
   /**
@@ -268,9 +290,9 @@ export class CafeScene extends Phaser.Scene {
    * keep clear of them. `dt` is 0 while the camera is moving, so visits pause with the rest of the café.
    */
   private updateVisitors(dt: number): { x: number; y: number }[] {
-    const arrival = getSpawner().update(dt, visitors.length, takenSeats(), economy.level, presentRegulars());
+    const arrival = getSpawner().update(dt, visitors.length, takenSeats(), economy.level, presentRegulars(), economy.extraVisitors);
     if (arrival) {
-      const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat.approach));
+      const visitor = new Visitor(arrival.kind, arrival.seat, arrival.order, TUNING.visitors, inboundRoute(arrival.seat.approach, arrival.seat.room));
       visitor.id = nextVisitorId();
       if (arrival.regular) {
         visitor.regularId = arrival.regular.id; // a friend returning, known by name
@@ -278,7 +300,7 @@ export class CafeScene extends Phaser.Scene {
       }
       visitor.moodBonus = room.visitorMoodBonus + staff.hostMoodBonus(arrival.kind.id === 'stray'); // decoration and a friendly host make a visit nicer
       visitors.push({ visitor, coatId: arrival.coatId });
-      this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId));
+      this.visitorCats.push(new VisitorCat(this, visitor, arrival.coatId, this.worldOffset));
     }
     for (const vc of [...this.visitorCats]) {
       const nearby =
@@ -373,7 +395,7 @@ export class CafeScene extends Phaser.Scene {
       } else {
         vc.say(v.kind.lines.order);
       }
-      this.pulseCounter();
+      if (this.isMain) this.pulseCounter();
       return;
     }
     kitchen.serve(v.id);
@@ -449,7 +471,7 @@ export class CafeScene extends Phaser.Scene {
     b.add([this.add.image(-30, 0, UI_ICON.chair).setOrigin(0.5), this.decorateLabel]);
     b.setSize(86, 28).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.expansion.isOpen) return;
       this.setDecorating(!this.decorating);
     });
   }
@@ -469,7 +491,7 @@ export class CafeScene extends Phaser.Scene {
   /** A tappable outline on every slot: a plus where it is empty, the name of what stands there otherwise. */
   private drawMarkers(): void {
     this.clearMarkers();
-    for (const s of SLOTS) {
+    for (const s of room.slots(this.roomId)) {
       const size = s.size === 'large' ? { w: 124, h: 56, up: 24 } : s.size === 'small' ? { w: 50, h: 40, up: 18 } : { w: 56, h: 30, up: 10 };
       const f = room.furnitureAt(s.id);
       const cx = s.x;
@@ -523,7 +545,7 @@ export class CafeScene extends Phaser.Scene {
       const before = regulars.hearts(r);
       regulars.record(r.id, mood, v.served === r.favourite);
       if (regulars.hearts(r) > before) this.toast(`${r.name} is fonder of the café!`);
-      if (regulars.canAdopt(r.id, economy.level, CATS.length).ok && before < regulars.hearts(r)) this.toast(`${r.name} would love to stay! (open "cats")`);
+      if (regulars.canAdopt(r.id, economy.level, CATS.length, economy.extraResidents).ok && before < regulars.hearts(r)) this.toast(`${r.name} would love to stay! (open "cats")`);
     } else if (regulars.rememberable(mood)) {
       const r = regulars.remember(v.kind, vc.coatId, mood, Math.random, economy.level);
       this.toast(`${r.name} says they will be back!`);
@@ -535,7 +557,7 @@ export class CafeScene extends Phaser.Scene {
    * message for the panel.
    */
   private adopt(regularId: string): string {
-    const adopted = regulars.adopt(regularId, economy.level, CATS.length);
+    const adopted = regulars.adopt(regularId, economy.level, CATS.length, economy.extraResidents);
     if (!adopted) return 'They cannot stay just yet.';
     // If they are in the café as a visitor, that visit is over: they have moved in.
     const vc = this.visitorCats.find((c) => c.visitor.regularId === regularId);
@@ -568,7 +590,7 @@ export class CafeScene extends Phaser.Scene {
     b.add([this.add.image(0, 0, UI_ICON.book).setOrigin(0.5)]);
     b.setSize(28, 26).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.settings.isOpen || this.decorating) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.settings.isOpen || this.expansion.isOpen || this.decorating) return;
       this.guide.open();
     });
   }
@@ -580,8 +602,91 @@ export class CafeScene extends Phaser.Scene {
     b.add([this.add.image(0, 0, UI_ICON.gear).setOrigin(0.5)]);
     b.setSize(28, 26).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.decorating) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.expansion.isOpen || this.decorating) return;
       this.settings.open();
+    });
+  }
+
+  private get isMain(): boolean {
+    return this.roomId === 'main';
+  }
+
+  /** Where this room starts in the shared world (see data/cafeLayout.ts). */
+  private get worldOffset(): number {
+    return this.isMain ? 0 : ANNEX_OFFSET;
+  }
+
+  /**
+   * The annex: a second room, with the same shape as the café, a little greener, and with its own windows and rug. The furniture
+   * that goes in it is drawn by `renderRoom`, like the café's.
+   */
+  private drawAnnexDecor(): void {
+    this.add.image(40, 80, TEX.window).setOrigin(0).setDepth(1);
+    this.add.image(256, 80, TEX.window).setOrigin(0).setDepth(1);
+    this.add.image(126, 108, TEX.wallPainting).setOrigin(0.5, 0).setDepth(1);
+    this.add.image(170, 166, TEX.lamp).setOrigin(0.5, 0).setDepth(2);
+    this.add.circle(170, 188, 34, PAL.lampGlow, 0.12).setDepth(1);
+    this.add.image(8, 176, TEX.plant).setOrigin(0).setDepth(2);
+    this.add.image(LOGICAL_WIDTH - 44, 176, TEX.plant).setOrigin(0).setDepth(2).setFlipX(true);
+    this.add.image(LOGICAL_WIDTH / 2, 330, TEX.rug).setDepth(3);
+    // A softer, greener light than the café's, and the doorway back to it on the left.
+    this.add.rectangle(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT, PAL.sage, 0.1).setOrigin(0).setDepth(1001);
+    this.renderRoom();
+  }
+
+  /**
+   * The passage between the rooms: a doorway at the edge of this room and an arrow button to go through it. The café's only
+   * appears once the annex has been built; the annex's is always there (it is how you get back).
+   */
+  private drawRoomArrow(): void {
+    const toAnnex = this.isMain;
+    const x = toAnnex ? LOGICAL_WIDTH - 22 : 22;
+    const doorX = toAnnex ? LOGICAL_WIDTH - 12 : 0;
+    const door = this.add.rectangle(doorX, 262, 12, 84, PAL.walnutDeep).setOrigin(0).setDepth(3);
+    const frame = this.add.rectangle(toAnnex ? doorX - 2 : doorX + 12, 262, 2, 84, PAL.honeyDark).setOrigin(0).setDepth(3);
+    const box = drawPixelBox(this, x - 19, 304, 38, 52, PAL.sageDark, 1099, { highlight: PAL.sage, shade: PAL.outline });
+    const b = this.add.container(x, 330).setDepth(1100);
+    b.add([
+      this.add.text(0, -7, toAnnex ? '→' : '←', { fontFamily: 'monospace', fontSize: '22px', color: '#fff5dc' }).setOrigin(0.5),
+      this.add.text(0, 14, toAnnex ? 'annex' : 'café', { fontFamily: 'monospace', fontSize: '9px', color: '#fff5dc' }).setOrigin(0.5),
+    ]);
+    b.setSize(38, 52).setInteractive({ useHandCursor: true });
+    b.on('pointerup', () => {
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.expansion.isOpen || this.decorating) return;
+      this.switchRoom(toAnnex ? 'annex' : 'main');
+    });
+    this.passageObjects = [door, frame, box, b];
+    this.refreshPassage();
+  }
+
+  /** Show the way to the annex once it exists (the annex's own way back always shows). */
+  private refreshPassage(): void {
+    const show = !this.isMain || room.hasAnnex;
+    for (const o of this.passageObjects) (o as Phaser.GameObjects.GameObject & { setVisible(v: boolean): unknown }).setVisible(show);
+    const arrow = this.passageObjects[3] as Phaser.GameObjects.Container | undefined;
+    if (arrow) {
+      if (show) arrow.setInteractive();
+      else arrow.disableInteractive();
+    }
+  }
+
+  /** Go through the passage: fade out, and come back in in the other room. */
+  private switchRoom(target: RoomId): void {
+    this.transitioning = true;
+    const cam = this.cameras.main;
+    cam.fadeOut(200, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Cafe', { room: target, arrived: true }));
+  }
+
+  /** The "expand" button, bottom-middle: spend fish on more room for cats. */
+  private drawExpandButton(): void {
+    drawPixelBox(this, LOGICAL_WIDTH / 2 - 40, 602, 80, 28, PAL.honeyDark, 1099, { highlight: PAL.honey, shade: PAL.walnutDeep });
+    const b = this.add.container(LOGICAL_WIDTH / 2, 616).setDepth(1100);
+    b.add([this.add.text(0, 0, 'expand', { fontFamily: 'monospace', fontSize: '11px', color: '#fff5dc' }).setOrigin(0.5)]);
+    b.setSize(80, 28).setInteractive({ useHandCursor: true });
+    b.on('pointerup', () => {
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.expansion.isOpen || this.decorating) return;
+      this.expansion.open();
     });
   }
 
@@ -592,7 +697,7 @@ export class CafeScene extends Phaser.Scene {
     b.add([this.add.image(-22, 0, UI_ICON.paw).setOrigin(0.5), this.add.text(9, 0, 'cats', { fontFamily: 'monospace', fontSize: '11px', color: '#fff5dc' }).setOrigin(0.5)]);
     b.setSize(80, 28).setInteractive({ useHandCursor: true });
     b.on('pointerup', () => {
-      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.decorating) return;
+      if (this.transitioning || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.expansion.isOpen || this.decorating) return;
       this.profile.openRoster();
     });
   }
@@ -646,7 +751,7 @@ export class CafeScene extends Phaser.Scene {
   private setupInput(): void {
     this.selection = new CatSelection(this);
     this.input.on('pointerdown', (_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen) return; // decorating: only the slot markers respond
+      if (this.transitioning || this.decorating || this.panel.isOpen || this.profile.isOpen || this.guide.isOpen || this.settings.isOpen || this.expansion.isOpen) return; // decorating: only the slot markers respond
       const cats = over.filter((o): o is CatSprite => o instanceof CatSprite);
       // A visiting cat is served; one of the residents opens the play screen.
       const visitor = cats.find((c) => c.getData('visitor'));
@@ -755,7 +860,7 @@ export class CafeScene extends Phaser.Scene {
   private renderRoom(): void {
     for (const o of this.furnitureObjects) o.destroy();
     this.furnitureObjects = [];
-    for (const s of SLOTS) {
+    for (const s of room.slots(this.roomId)) {
       const f = room.furnitureAt(s.id);
       if (!f) continue;
       for (const p of f.parts) {

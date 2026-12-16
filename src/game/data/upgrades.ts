@@ -5,7 +5,9 @@
  */
 export type UpgradeEffect =
   | { type: 'pantry-cap'; /** Extra portions of each ingredient the shelves hold. */ bonus: number }
-  | { type: 'training'; catId: string; /** Dish time is multiplied by this (below 1 is quicker). */ factor: number };
+  | { type: 'training'; catId: string; /** Dish time is multiplied by this (below 1 is quicker). */ factor: number }
+  /** The café grows: it gains furniture spots (slots in data/cafeLayout.ts with this upgrade's id), and room for more guests and residents. */
+  | { type: 'expansion'; visitors: number; residents: number };
 
 export interface Upgrade {
   id: string;
@@ -25,6 +27,9 @@ export const UPGRADES: Upgrade[] = [
   { id: 'train-yuki-2', name: "Yuki's master class", blurb: 'quicker again', cost: 70, minLevel: 2, requires: 'train-yuki-1', effect: { type: 'training', catId: 'yuki', factor: 0.8 } },
   { id: 'train-mochi-1', name: "Mochi's charm school", blurb: 'visitors love his welcome even more', cost: 35, minLevel: 1, effect: { type: 'training', catId: 'mochi', factor: 0.75 } },
   { id: 'train-kuro-1', name: "Kuro's zoomie course", blurb: 'he delivers dishes quicker', cost: 40, minLevel: 2, effect: { type: 'training', catId: 'kuro', factor: 0.75 } },
+  // Expansions: more room for cats (bought from the café's "expand" screen, not the pantry).
+  { id: 'expand-nook', name: 'Annex room', blurb: 'a second room beside the café, with six spots for furniture; room for 1 more guest and 1 more resident', cost: 80, minLevel: 2, effect: { type: 'expansion', visitors: 1, residents: 1 } },
+  { id: 'expand-terrace', name: 'Terrace corner', blurb: 'three more spots in the annex; room for 1 more guest and 1 more resident', cost: 160, minLevel: 3, requires: 'expand-nook', effect: { type: 'expansion', visitors: 1, residents: 1 } },
 ];
 
 const byId = new Map(UPGRADES.map((u) => [u.id, u]));

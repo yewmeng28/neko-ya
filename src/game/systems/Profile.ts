@@ -69,18 +69,18 @@ export interface RegularProfile {
   offer: AdoptOffer;
 }
 
-export function regularProfile(r: Regular, book: Regulars, level: number, residents: number): RegularProfile {
+export function regularProfile(r: Regular, book: Regulars, level: number, residents: number, extraRoom = 0): RegularProfile {
   const cfg = TUNING.adoption;
   const kind = visitorKind(r.kindId);
   const hearts = trustHearts(r.trust, cfg);
-  const check = book.canAdopt(r.id, level, residents);
+  const check = book.canAdopt(r.id, level, residents, extraRoom);
   let offer: AdoptOffer;
   if (check.ok) offer = { state: 'ready', hint: `${r.name} would love to stay.` };
   else if (check.reason === 'room') {
     // The level that makes room, so the hint says what to work towards.
     let next = level + 1;
-    while (residentCap(next, cfg) <= residents && next < level + 20) next++;
-    offer = { state: 'room', hint: `The café has no room for another cat yet. Reach level ${next}.` };
+    while (residentCap(next, cfg) + extraRoom <= residents && next < level + 20) next++;
+    offer = { state: 'room', hint: `The café has no room for another cat yet. Reach level ${next}, or expand the café.` };
   } else {
     const need = cfg.adoptHearts - hearts;
     offer = { state: 'trust', hint: `Needs ${Math.max(1, need)} more ${need === 1 ? 'heart' : 'hearts'} of trust. Serve ${r.name} their favourite, ${menuItem(r.favourite).name}.` };

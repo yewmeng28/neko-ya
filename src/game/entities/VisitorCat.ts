@@ -25,8 +25,10 @@ export class VisitorCat {
     private readonly scene: Phaser.Scene,
     readonly visitor: Visitor,
     readonly coatId: string,
+    /** Where the room this scene shows starts in the shared world (0 for the main room): the sprite is drawn at world x minus this. */
+    private readonly offsetX = 0,
   ) {
-    this.sprite = new CatSprite(scene, visitor.x, visitor.y, coatCatId(coatId)).setScale(2);
+    this.sprite = new CatSprite(scene, visitor.x - offsetX, visitor.y, coatCatId(coatId)).setScale(2);
     this.sprite.setData('visitor', visitor);
     this.lastState = visitor.state;
     startBlinking(scene, this.sprite);
@@ -35,7 +37,7 @@ export class VisitorCat {
   /** Advance the visit by `dtMs` and move the sprite to match. Returns what happened, so the scene can react. */
   update(dtMs: number): VisitorOutput {
     const out = this.visitor.update(dtMs);
-    this.sprite.setPosition(Math.round(out.x), Math.round(out.y));
+    this.sprite.setPosition(Math.round(out.x - this.offsetX), Math.round(out.y));
     this.sprite.setDepth(out.depth);
     this.sprite.setFacing(out.facing);
     if (out.anim !== this.playing) {

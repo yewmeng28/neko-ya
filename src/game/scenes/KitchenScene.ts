@@ -269,10 +269,11 @@ export class KitchenScene extends Phaser.Scene {
     });
 
     label(24, 318, 'UPGRADES', 10, PAL.outlineSoft, 0);
-    UPGRADES.forEach((u, j) => {
-      const y = 348 + j * 48;
-      label(24, y - 8, u.name, 11, PAL.outline, 0);
-      label(24, y + 8, u.blurb, 9, PAL.outlineSoft, 0);
+    // (Expansions are bought from the café's "expand" screen, not here.)
+    UPGRADES.filter((u) => u.effect.type !== 'expansion').forEach((u, j) => {
+      const y = 348 + j * 34; // six rows have to fit above the note and the close button
+      label(24, y - 7, u.name, 11, PAL.outline, 0);
+      label(24, y + 7, u.blurb, 9, PAL.outlineSoft, 0);
       const r = economy.canBuyUpgrade(u.id);
       button(336, y, 92, this.upgradeLabel(u, r), r.ok, () => {
         economy.buyUpgrade(u.id);

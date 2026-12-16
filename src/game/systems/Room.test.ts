@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIXED_OBSTACLES, MOCHI_START, BARISTA_POST, FOOD_SPOT, WATER_SPOT, SLOTS, WALK_BOUNDS, inboundRoute, OBSTACLES } from '../data/cafeLayout';
+import { AISLE_X, ANNEX_ENTRY_X, ANNEX_OFFSET, DOOR, MAIN_EXIT_X, PASSAGE_Y, roomOf, FIXED_OBSTACLES, MOCHI_START, BARISTA_POST, FOOD_SPOT, WATER_SPOT, SLOTS, WALK_BOUNDS, inboundRoute, OBSTACLES } from '../data/cafeLayout';
 import { CATS } from '../data/cats';
+import { UPGRADES } from '../data/upgrades';
 import { FURNITURE, STARTING_OWNED, STARTING_PLACED, furniture } from '../data/furniture';
 import { COATS, VISITOR_KINDS } from '../data/visitors';
 import { TUNING } from '../tuning';
@@ -12,8 +13,10 @@ import { Room, defaultRoom, furnitureFor } from './Room';
 import { resetRoom, room as liveRoom, placeFurniture, pickUpFurniture, setRoom } from '../state/roomState';
 
 /** A room with every slot filled with the biggest thing that fits it (the most crowded the café can get). */
+const ALL_EXPANSIONS = new Set(['expand-nook', 'expand-terrace']);
 function fullRoom(): Room {
   const r = new Room({ owned: {}, placed: {} });
+  r.bindExpansions(() => ALL_EXPANSIONS); // every expansion bought, so every spot exists
   for (const s of SLOTS) {
     const biggest = furnitureFor(s.size).filter((f) => f.seats.length || f.footprint).pop() ?? furnitureFor(s.size)[0];
     r.state.owned[biggest.id] = (r.state.owned[biggest.id] ?? 0) + 1;
@@ -199,13 +202,16 @@ describe('loading a saved room', () => {
 
 describe('the café layout stays walkable however it is furnished', () => {
   const room = fullRoom();
-  const footprints = [...room.footprints(), ...FIXED_OBSTACLES];
+  /** Everything in the way, in the shared world (the annex lies to the right of the main room). */
+  const mainFootprints = [...room.footprints('main'), ...FIXED_OBSTACLES];
+  const world = [...mainFootprints, ...room.footprints('annex').map((r) => ({ ...r, x: r.x + ANNEX_OFFSET }))];
+  const local = (seat: { room: string; approach: { x: number; y: number } }) => ({ x: seat.approach.x - (seat.room === 'annex' ? ANNEX_OFFSET : 0), y: seat.approach.y });
 
-  it('no two pieces overlap, and none is off the walkable floor', () => {
-    for (let i = 0; i < footprints.length; i++) {
-      for (let j = i + 1; j < footprints.length; j++) {
-        const a = footprints[i];
-        const b = footprints[j];
+  it('no two pieces overlap, in either room', () => {
+    for (let i = 0; i < world.length; i++) {
+      for (let j = i + 1; j < world.length; j++) {
+        const a = world[i];
+        const b = world[j];
         const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
         expect(apart, `footprints ${i} and ${j}`).toBe(true);
       }
@@ -213,26 +219,30 @@ describe('the café layout stays walkable however it is furnished', () => {
   });
   it('every seat and its approach is on clear floor or in its own furniture, never inside something else', () => {
     for (const seat of room.seats()) {
-      expect(pointInRect(WALK_BOUNDS, seat.approach.x, seat.approach.y), `${seat.id} approach on the floor`).toBe(true);
-      for (const o of footprints) expect(pointInRect(o, seat.approach.x, seat.approach.y), `${seat.id} approach clear`).toBe(false);
+      const p = local(seat);
+      expect(pointInRect(WALK_BOUNDS, p.x, p.y), `${seat.id} approach on the floor`).toBe(true);
+      for (const o of world) expect(pointInRect(o, seat.approach.x, seat.approach.y), `${seat.id} approach clear`).toBe(false);
     }
   });
-  it('the walk to every seat, with every slot full, crosses no furniture', () => {
+  it('the walk to every seat, with every slot of both rooms full, crosses no furniture', () => {
     for (const seat of room.seats()) {
-      const route = inboundRoute(seat.approach);
+      const route = inboundRoute(seat.approach, seat.room);
       for (let i = 0; i + 1 < route.length; i++) {
-        for (const o of footprints) {
+        for (const o of world) {
           expect(segmentIntersectsRect(route[i].x, route[i].y, route[i + 1].x, route[i + 1].y, o), `${seat.id} leg ${i}`).toBe(false);
         }
       }
     }
   });
+  it('the passage between the rooms is clear in both, so the walk to the annex never goes through anything', () => {
+    for (const o of world) expect(segmentIntersectsRect(AISLE_X, PASSAGE_Y, ANNEX_OFFSET + AISLE_X, PASSAGE_Y, o)).toBe(false);
+  });
   it('the cats\' own places stay clear: bowls, the barista post, and where residents start', () => {
     const spots = [FOOD_SPOT, WATER_SPOT, BARISTA_POST, MOCHI_START, ...CATS.map((c) => c.start)];
-    for (const p of spots) for (const o of footprints) expect(pointInRect(o, p.x, p.y), `(${p.x},${p.y})`).toBe(false);
+    for (const p of spots) for (const o of mainFootprints) expect(pointInRect(o, p.x, p.y), `(${p.x},${p.y})`).toBe(false);
   });
   it('residents can always reach their bowls: no furniture sits on the straight walk between the bowls and the rug', () => {
-    for (const o of footprints) {
+    for (const o of mainFootprints) {
       expect(segmentIntersectsRect(FOOD_SPOT.x, FOOD_SPOT.y, MOCHI_START.x, MOCHI_START.y, o)).toBe(false);
       expect(segmentIntersectsRect(WATER_SPOT.x, WATER_SPOT.y, MOCHI_START.x, MOCHI_START.y, o)).toBe(false);
     }
@@ -299,5 +309,71 @@ describe('stepping out of new furniture', () => {
     expect(out.x).toBe(60);
     expect(out.y).toBe(420);
     expect(out.state).toBe('sit');
+  });
+});
+
+describe('the annex and its expansions', () => {
+  it('the annex spots only exist once the annex is built, and the terrace adds to them', () => {
+    const r = new Room();
+    expect(r.slots().map((s) => s.id)).toEqual(['L1', 'L2', 'S1', 'S2', 'S3', 'S4', 'W1', 'W2']);
+    expect(r.hasAnnex).toBe(false);
+    r.bindExpansions(() => new Set(['expand-nook']));
+    expect(r.hasAnnex).toBe(true);
+    expect(r.slots('annex').map((s) => s.id)).toEqual(['A1', 'A2', 'A3', 'A4', 'A5', 'A6']);
+    expect(r.slots('main').length).toBe(8);
+    r.bindExpansions(() => ALL_EXPANSIONS);
+    expect(r.slots('annex').length).toBe(9);
+  });
+  it('every slot that needs an expansion names a real one, and every expansion opens somewhere to put things', () => {
+    const real = new Set(UPGRADES.filter((u) => u.effect.type === 'expansion').map((u) => u.id));
+    for (const s of SLOTS) if (s.expansion) expect(real.has(s.expansion), s.id).toBe(true);
+    for (const id of real) expect(SLOTS.some((s) => s.expansion === id), id).toBe(true);
+    // the main room never changes: all its spots are there from the start
+    expect(SLOTS.filter((s) => roomOf(s) === 'main').every((s) => !s.expansion)).toBe(true);
+  });
+  it('furniture cannot go in a spot that is not there yet, and gives no seats until it is', () => {
+    const r = new Room({ owned: { cushion: 3 }, placed: {} });
+    expect(r.canPlace('A3', 'cushion')).toEqual({ ok: false, reason: 'locked' });
+    r.bindExpansions(() => new Set(['expand-nook']));
+    expect(r.place('A3', 'cushion')).toEqual({ ok: true });
+    expect(r.seats().map((s) => s.id)).toContain('A3:0');
+    r.bindExpansions(() => new Set());
+    expect(r.seats().map((s) => s.id)).not.toContain('A3:0');
+    expect(r.state.placed.A3).toBe('cushion'); // nothing is lost
+  });
+  it('annex seats are in the shared world, to the right of the main room, and say which room they are in', () => {
+    const r = new Room({ owned: { cushion: 1 }, placed: { A3: 'cushion' } });
+    r.bindExpansions(() => ALL_EXPANSIONS);
+    const seat = r.seats().find((s) => s.id === 'A3:0')!;
+    expect(seat.room).toBe('annex');
+    expect(seat.x).toBe(ANNEX_OFFSET + 110);
+    expect(seat.approach.x).toBe(ANNEX_OFFSET + 110);
+    expect(new Room().seats().every((s) => s.room === 'main' && s.x < ANNEX_OFFSET)).toBe(true);
+  });
+  it('the annex\'s furniture is not in the main room\'s way: obstacles are per room', () => {
+    const r = new Room({ owned: { igloo: 1 }, placed: { A3: 'igloo' } });
+    r.bindExpansions(() => ALL_EXPANSIONS);
+    expect(r.footprints('main')).toEqual([]); // the igloo is in the annex: nothing in the main room's way
+    expect(r.footprints('annex').length).toBe(1);
+  });
+  it('a save made with furniture in an annex spot keeps it when loaded', () => {
+    const r = new Room();
+    r.load({ owned: { cushion: 1 }, placed: { A3: 'cushion' } });
+    expect(r.state.placed.A3).toBe('cushion');
+  });
+  it('touch() tells the scene to redraw', () => {
+    const r = new Room();
+    const v = r.version;
+    r.touch();
+    expect(r.version).toBeGreaterThan(v);
+  });
+  it('the café with every expansion has many more seats than the starting one', () => {
+    expect(fullRoom().seats().length).toBeGreaterThanOrEqual(new Room().seats().length + 8);
+  });
+  it('a guest going to the annex walks out of the main room on one side and in on the other, along the passage', () => {
+    const route = inboundRoute({ x: ANNEX_OFFSET + 110, y: 420 }, 'annex');
+    expect(route[0]).toEqual(DOOR);
+    expect(route.some((p) => p.x === MAIN_EXIT_X && p.y === PASSAGE_Y)).toBe(true);
+    expect(route.some((p) => p.x === ANNEX_OFFSET + ANNEX_ENTRY_X && p.y === PASSAGE_Y)).toBe(true);
   });
 });

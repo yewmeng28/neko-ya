@@ -79,6 +79,14 @@ describe('a regular\'s profile', () => {
     p = regularProfile(r, b, 2, FOUNDING_CATS);
     expect(p.offer.state).toBe('ready');
   });
+  it('the room hint points at expanding the café as well, and counts the room an expansion gave', () => {
+    const { b, r } = make();
+    r.trust = 100;
+    const p = regularProfile(r, b, 1, FOUNDING_CATS);
+    expect(p.offer.state).toBe('room');
+    expect(p.offer.hint).toMatch(/expand the café/);
+    expect(regularProfile(r, b, 1, FOUNDING_CATS, 1).offer.state).toBe('ready');
+  });
   it('the room hint names a level that really does make room', () => {
     const { b, r } = make();
     r.trust = 100;

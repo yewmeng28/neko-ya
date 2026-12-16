@@ -165,7 +165,7 @@ describe('a resident sitting on furniture', () => {
   it('ignores a seat he cannot walk straight to', () => {
     const a = new Autonomy(TUNING.autonomy, sociable, layout, { x: 78, y: 500 }, mulberry32(1), undefined, 0);
     // a seat on the far side of the left table, with its approach behind it
-    const behind: Seat = { id: 'X:0', x: 78, y: 395, facing: 1, depth: 395, approach: { x: 78, y: 400 }, tags: ['soft'] };
+    const behind: Seat = { id: 'X:0', room: 'main', x: 78, y: 395, facing: 1, depth: 395, approach: { x: 78, y: 400 }, tags: ['soft'] };
     const outs = run(a, 200000, ctxWith([behind]));
     expect(outs.some((o) => o.seatId)).toBe(false);
   });

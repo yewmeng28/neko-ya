@@ -1,4 +1,4 @@
-import { SLOTS, slot, type Seat } from '../data/cafeLayout';
+import { ANNEX_OFFSET, SLOTS, roomOf, slot, type RoomId, type Seat, type Slot } from '../data/cafeLayout';
 import { FURNITURE, furniture, STARTING_OWNED, STARTING_PLACED, type Furniture } from '../data/furniture';
 import type { Rect } from './hit';
 import type { Economy } from './Economy';
@@ -13,7 +13,7 @@ export interface RoomState {
 
 export const defaultRoom = (): RoomState => ({ owned: { ...STARTING_OWNED }, placed: { ...STARTING_PLACED } });
 
-export type PlaceResult = { ok: true } | { ok: false; reason: 'unknown' | 'size' | 'none-free' | 'occupied' };
+export type PlaceResult = { ok: true } | { ok: false; reason: 'unknown' | 'size' | 'none-free' | 'occupied' | 'locked' };
 export type PickUpResult = { ok: true } | { ok: false; reason: 'empty' | 'in-use' };
 export type BuyResult = { ok: true } | { ok: false; reason: 'unknown' | 'level' | 'poor' };
 
@@ -28,8 +28,35 @@ const MAX_MOOD_BONUS = 0.15;
  */
 export class Room {
   version = 0;
+  /** Which expansions have been bought (the café asks the economy; a bare Room has none). */
+  private expansionSource: () => ReadonlySet<string> = () => new Set();
 
   constructor(public state: RoomState = defaultRoom()) {}
+
+  /** Tell the room where to look for the expansions that have been bought. */
+  bindExpansions(source: () => ReadonlySet<string>): void {
+    this.expansionSource = source;
+  }
+
+  /** Something outside changed what the room looks like (an expansion was bought): redraw. */
+  touch(): void {
+    this.version++;
+  }
+
+  /** The spots that exist right now (in one room, or all): the original ones, and those of every expansion bought. */
+  slots(inRoom?: RoomId): Slot[] {
+    const bought = this.expansionSource();
+    return SLOTS.filter((s) => (!s.expansion || bought.has(s.expansion)) && (!inRoom || roomOf(s) === inRoom));
+  }
+
+  /** Has the annex been built (is there a second room to go to)? */
+  get hasAnnex(): boolean {
+    return this.slots('annex').length > 0;
+  }
+
+  isUnlocked(slotId: string): boolean {
+    return this.slots().some((s) => s.id === slotId);
+  }
 
   ownedCount(id: string): number {
     return this.state.owned[id] ?? 0;
@@ -55,6 +82,7 @@ export class Room {
     const f = furniture(furnitureId);
     if (!s || !f) return { ok: false, reason: 'unknown' };
     if (s.size !== f.size) return { ok: false, reason: 'size' };
+    if (!this.isUnlocked(slotId)) return { ok: false, reason: 'locked' };
     if (this.state.placed[slotId]) return { ok: false, reason: 'occupied' };
     if (this.freeCount(furnitureId) < 1) return { ok: false, reason: 'none-free' };
     return { ok: true };
@@ -98,19 +126,22 @@ export class Room {
   /** Every seat cats can use right now. */
   seats(): Seat[] {
     const out: Seat[] = [];
-    for (const s of SLOTS) {
+    for (const s of this.slots()) {
       const f = this.furnitureAt(s.id);
       if (!f) continue;
       f.seats.forEach((seat, i) => {
-        const x = s.x + seat.dx;
+        // Seats are in the shared world, where the annex lies to the right of the main room.
+        const off = roomOf(s) === 'annex' ? ANNEX_OFFSET : 0;
+        const x = off + s.x + seat.dx;
         const y = s.y + seat.dy;
         out.push({
           id: `${s.id}:${i}`,
+          room: roomOf(s),
           x,
           y,
           facing: seat.facing ?? s.facing,
           depth: s.y + seat.depth,
-          approach: { x: s.x + seat.approach.dx, y: s.y + (s.approachDy ?? seat.approach.dy) },
+          approach: { x: off + s.x + seat.approach.dx, y: s.y + (s.approachDy ?? seat.approach.dy) },
           tags: [...new Set([...seat.tags, ...s.tags])],
         });
       });
@@ -118,10 +149,10 @@ export class Room {
     return out;
   }
 
-  /** The floor furniture takes up, which cats walk around. */
-  footprints(): Rect[] {
+  /** The floor furniture takes up in a room (the main room's if none is given), in that room's own coordinates. Cats walk around it. */
+  footprints(inRoom: RoomId = 'main'): Rect[] {
     const out: Rect[] = [];
-    for (const s of SLOTS) {
+    for (const s of this.slots(inRoom)) {
       const fp = this.furnitureAt(s.id)?.footprint;
       if (fp) out.push({ x: s.x + fp.dx, y: s.y + fp.dy, w: fp.w, h: fp.h });
     }

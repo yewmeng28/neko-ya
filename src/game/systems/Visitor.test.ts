@@ -245,6 +245,23 @@ describe('VisitorSpawner', () => {
     for (let i = 0; i < 50; i++) expect(new VisitorSpawner(cfg, SEATS, Math.random, new Regulars()).update(cfg.firstMs, 0, new Set(), 5)?.regular).toBeUndefined();
     expect(sp).toBeDefined();
   });
+  it('an expansion lets more guests in at once', () => {
+    const fill = (bonus: number) => {
+      const sp = new VisitorSpawner(cfg, SEATS.concat(SEATS.map((x) => ({ ...x, id: x.id + 'b' }))), Math.random);
+      const taken = new Set<string>();
+      let active = 0;
+      for (let t = 0; t < 1_000_000; t += 100) {
+        const a = sp.update(100, active, taken, 2, new Set(), bonus);
+        if (a) {
+          taken.add(a.seat.id);
+          active++;
+        }
+      }
+      return active;
+    };
+    expect(fill(0)).toBe(visitorLimit(2));
+    expect(fill(2)).toBe(visitorLimit(2) + 2);
+  });
   it('never exceeds the visitor limit and never double-books a seat', () => {
     const sp = new VisitorSpawner(cfg, SEATS, Math.random);
     const taken = new Set<string>();
@@ -258,14 +275,14 @@ describe('VisitorSpawner', () => {
         expect(active).toBeLessThanOrEqual(cfg.maxVisitors);
       }
     }
-    expect(active).toBe(cfg.maxVisitors);
+    expect(active).toBe(Math.min(cfg.maxVisitors, visitorLimit(99), SEATS.length)); // the level's limit, or the seats there are
   });
 });
 
 describe('visitor petting and company', () => {
   const settle = (kindId: string) => {
     // Use a non-matching seat so mood starts below 1 and bonuses are visible.
-    const seat = { id: 'S0:0', x: 100, y: 350, facing: 1 as const, depth: 350, approach: { x: 100, y: 375 }, tags: [] as never[] };
+    const seat = { id: 'S0:0', room: 'main' as const, x: 100, y: 350, facing: 1 as const, depth: 350, approach: { x: 100, y: 375 }, tags: [] as never[] };
     const v = new Visitor(visitorKind(kindId), seat, 'milk', cfg, [{ x: 100, y: 350 }], () => 0.5);
     v.update(100); // arrive -> settling
     v.update(cfg.settleMs); // settling -> waiting

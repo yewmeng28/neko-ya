@@ -166,6 +166,13 @@ describe('adoption', () => {
     expect(b.canAdopt(r.id, 2, FOUNDING_CATS)).toEqual({ ok: true });
     expect(b.canAdopt('nobody', 5, 0)).toEqual({ ok: false, reason: 'unknown' });
   });
+  it('an expansion makes room: one more resident than the level alone allows', () => {
+    const { b, r } = fond();
+    expect(b.canAdopt(r.id, 1, FOUNDING_CATS)).toEqual({ ok: false, reason: 'room' });
+    expect(b.canAdopt(r.id, 1, FOUNDING_CATS, 1)).toEqual({ ok: true });
+    expect(b.adopt(r.id, 1, FOUNDING_CATS)).toBeNull();
+    expect(b.adopt(r.id, 1, FOUNDING_CATS, 1)).not.toBeNull();
+  });
   it('turns a regular into an adopted cat, once', () => {
     const { b, r } = fond();
     const a = b.adopt(r.id, 2, FOUNDING_CATS);

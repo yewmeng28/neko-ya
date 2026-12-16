@@ -1,7 +1,7 @@
 import { OBSTACLES, WALK_BOUNDS } from '../data/cafeLayout';
 import { allCatStates, setCatState } from '../state/catState';
 import { economy, setEconomy } from '../state/economyState';
-import { room, setRoom } from '../state/roomState';
+import { room, setRoom, syncObstacles } from '../state/roomState';
 import { regulars, setRegulars } from '../state/regularsState';
 import { setWardrobe, wardrobe } from '../state/wardrobeState';
 import { getBowls, setBowls } from '../state/worldState';
@@ -48,6 +48,7 @@ export function applySave(save: SaveData, defaultsFor: (catId: string) => { x: n
   }
   setBowls(save.world.bowls);
   setEconomy(save.world.economy);
+  syncObstacles(); // the expansions bought (in the economy) decide which furniture spots exist, so the cats' obstacles are worked out again
 }
 
 /** What counts as "changed": everything but the timestamp. */

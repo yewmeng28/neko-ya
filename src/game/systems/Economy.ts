@@ -29,8 +29,8 @@ export function levelOf(xp: number, cfg: EconomyConfig = TUNING.economy): number
 }
 
 /** How many visitors may be in the café at once at a level. */
-export function visitorLimit(level: number, cfg: EconomyConfig = TUNING.economy): number {
-  return cfg.visitorsByLevel[Math.min(Math.max(level, 1), cfg.visitorsByLevel.length) - 1];
+export function visitorLimit(level: number, cfg: EconomyConfig = TUNING.economy, expansionBonus = 0): number {
+  return cfg.visitorsByLevel[Math.min(Math.max(level, 1), cfg.visitorsByLevel.length) - 1] + expansionBonus;
 }
 
 /** What becoming this level brings, in words (for the level-up message). Empty if nothing new. */
@@ -174,6 +174,22 @@ export class Economy {
   /** How much a cat's training speeds her work: the product of every training bought for her (1 = none). */
   trainingFactor(catId: string): number {
     return this.owned().reduce((f, u) => (u.effect.type === 'training' && u.effect.catId === catId ? f * u.effect.factor : f), 1);
+  }
+
+  // --- expansions ---
+
+  /** The expansions bought so far (ids of the upgrades that grow the café). */
+  get expansions(): ReadonlySet<string> {
+    return new Set(this.owned().filter((u) => u.effect.type === 'expansion').map((u) => u.id));
+  }
+
+  /** How many more guests may be in at once, and how many more residents may live here, from every expansion bought. */
+  get extraVisitors(): number {
+    return this.owned().reduce((n, u) => n + (u.effect.type === 'expansion' ? u.effect.visitors : 0), 0);
+  }
+
+  get extraResidents(): number {
+    return this.owned().reduce((n, u) => n + (u.effect.type === 'expansion' ? u.effect.residents : 0), 0);
   }
 
   /** A copy of the state, to save. */

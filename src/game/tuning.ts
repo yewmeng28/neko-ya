@@ -447,7 +447,7 @@ export const TUNING = {
     waitFloor: 0.7,
     firstMs: 4000,
     gapMs: [12000, 24000],
-    maxVisitors: 6,
+    maxVisitors: 8,
   } satisfies VisitorConfig,
   adoption: {
     rememberMood: 0.75,

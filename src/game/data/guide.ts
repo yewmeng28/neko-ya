@@ -67,6 +67,13 @@ export const GUIDE: GuidePage[] = [
     ],
   },
   {
+    title: 'Expanding the café',
+    body: [
+      'Tap "expand" to spend fish on an annex: a second room beside the café, with more spots for furniture and room for more guests and resident cats.',
+      'Once it is built, an arrow appears at the right edge of the café. Tap it to walk through to the annex, and the arrow there brings you back. Guests sit in both rooms, and you can decorate and serve in either.',
+    ],
+  },
+  {
     title: 'Regulars and adoption',
     body: [
       'A visitor who has a lovely time may be remembered by name and return. Serve their favourite dish to win their trust faster.',
@@ -91,4 +98,4 @@ export const GUIDE: GuidePage[] = [
 ];
 
 /** Words in the guide that name something on screen: the guide test checks each is really there. */
-export const GUIDE_BUTTONS = ['profile', 'wardrobe', 'pantry', 'decorate', 'cats', 'invite to stay', 'account & saves'] as const;
+export const GUIDE_BUTTONS = ['profile', 'wardrobe', 'pantry', 'decorate', 'expand', 'cats', 'invite to stay', 'account & saves'] as const;

@@ -175,7 +175,7 @@ export class CatProfilePanel {
       this.close();
       return;
     }
-    const p = regularProfile(r, regulars, economy.level, CATS.length);
+    const p = regularProfile(r, regulars, economy.level, CATS.length, economy.extraResidents);
     const { add, label, button, hearts } = this.frame('A REGULAR', back);
     add(this.scene.add.image(LOGICAL_WIDTH / 2, 150, atlasKey(coatCatId(p.coatId)), 'idle_0').setScale(3).setDepth(D + 2));
     label(LOGICAL_WIDTH / 2, 214, p.name, 20);
@@ -220,7 +220,7 @@ export class CatProfilePanel {
       label(24, y - 4, 'Cats who have a lovely visit may come back.', 10, PAL.outlineSoft, 0);
     }
     for (const r of regulars.state.regulars) {
-      const p = regularProfile(r, regulars, economy.level, CATS.length);
+      const p = regularProfile(r, regulars, economy.level, CATS.length, economy.extraResidents);
       const ready = p.offer.state === 'ready';
       row(atlasKey(coatCatId(r.coatId)), r.name, `${p.kindName} · ${r.visits} ${r.visits === 1 ? 'visit' : 'visits'}`, ready ? 'invite!' : `${trustHearts(r.trust)}/5`, () => this.openRegular(r.id, () => this.openRoster()));
     }

@@ -57,10 +57,10 @@ export class VisitorSpawner {
     this.timeMs = cfg.firstMs;
   }
 
-  update(dtMs: number, active: number, taken: ReadonlySet<string>, level = 99, present: ReadonlySet<string> = new Set()): Arrival | null {
+  update(dtMs: number, active: number, taken: ReadonlySet<string>, level = 99, present: ReadonlySet<string> = new Set(), expansionBonus = 0): Arrival | null {
     this.timeMs -= dtMs;
     if (this.timeMs > 0) return null;
-    if (active >= Math.min(this.cfg.maxVisitors, visitorLimit(level))) {
+    if (active >= Math.min(this.cfg.maxVisitors, visitorLimit(level, undefined, expansionBonus))) {
       this.timeMs = 1000; // the café is busy: look again shortly
       return null;
     }

@@ -39,8 +39,18 @@ export const MOCHI_START = { x: 180, y: 340 };
 /** What makes a seat suit a cat. */
 export type SeatTag = 'soft' | 'quiet' | 'table' | 'enclosed' | 'high' | 'sunny' | 'premium';
 
-/** A place a cat can sit, made by the furniture placed in a slot (see systems/Room.ts). */
+/**
+ * The café has a main room and, once the annex is built, a second room beside it. Positions inside a room are in that room's own
+ * coordinates (0..360 across). Cats and visitors move in one shared "world" in which the annex sits to the right of the main room:
+ * annex x is `ANNEX_OFFSET + x`. A cat who walks off the right edge of the main room walks in at the left edge of the annex.
+ */
+export type RoomId = 'main' | 'annex';
+export const ANNEX_OFFSET = 360;
+
+/** A place a cat can sit, made by the furniture placed in a slot (see systems/Room.ts). Its coordinates are world coordinates. */
 export interface Seat {
+  /** Which room it is in. */
+  room: RoomId;
   /** `<slot id>:<index>`, e.g. "L1:0". */
   id: string;
   /** Where the cat sits (feet), and which way he faces. */
@@ -75,6 +85,10 @@ export interface Slot {
   tags: SeatTag[];
   /** Replaces the furniture's own approach distance: where a cat steps from before sitting (clear floor, in front of or beside it). */
   approachDy?: number;
+  /** Which room it is in (the main room if left out), and its position in that room's own coordinates. */
+  room?: RoomId;
+  /** Set for a spot that only exists once an expansion (a purchase from data/upgrades.ts) has been bought. */
+  expansion?: string;
 }
 
 export const SLOTS: Slot[] = [
@@ -86,21 +100,45 @@ export const SLOTS: Slot[] = [
   { id: 'S4', name: 'Floor spot, front right', size: 'small', x: 260, y: 560, facing: -1, tags: [], approachDy: 25 },
   { id: 'W1', name: 'Window spot, left', size: 'wall', x: 56, y: 278, facing: 1, tags: ['quiet'], approachDy: 28 },
   { id: 'W2', name: 'Window spot, middle', size: 'wall', x: 136, y: 278, facing: -1, tags: [], approachDy: 28 },
+  // The annex: a second room, built with the first expansion, reached by the arrow at the edge of the café. It has the same layout as
+  // the main room (so the same routes are clear) without the counter and the bowls.
+  { id: 'A1', name: 'Annex table spot, left', size: 'large', x: 78, y: 470, facing: 1, tags: ['quiet'], room: 'annex', expansion: 'expand-nook' },
+  { id: 'A2', name: 'Annex table spot, right', size: 'large', x: 282, y: 470, facing: -1, tags: [], room: 'annex', expansion: 'expand-nook' },
+  { id: 'A3', name: 'Annex floor spot, left', size: 'small', x: 110, y: 395, facing: 1, tags: [], approachDy: 25, room: 'annex', expansion: 'expand-nook' },
+  { id: 'A4', name: 'Annex floor spot, right', size: 'small', x: 250, y: 395, facing: -1, tags: ['quiet'], approachDy: 25, room: 'annex', expansion: 'expand-nook' },
+  { id: 'A5', name: 'Annex window spot, left', size: 'wall', x: 56, y: 278, facing: 1, tags: ['quiet'], approachDy: 28, room: 'annex', expansion: 'expand-nook' },
+  { id: 'A6', name: 'Annex window spot, middle', size: 'wall', x: 136, y: 278, facing: -1, tags: [], approachDy: 28, room: 'annex', expansion: 'expand-nook' },
+  // The terrace corner, the second expansion: more spots in the annex.
+  { id: 'A7', name: 'Terrace spot, front left', size: 'small', x: 60, y: 560, facing: 1, tags: [], approachDy: 25, room: 'annex', expansion: 'expand-terrace' },
+  { id: 'A8', name: 'Terrace spot, front right', size: 'small', x: 260, y: 560, facing: -1, tags: [], approachDy: 25, room: 'annex', expansion: 'expand-terrace' },
+  { id: 'A9', name: 'Terrace window spot', size: 'wall', x: 222, y: 278, facing: -1, tags: ['quiet'], approachDy: 28, room: 'annex', expansion: 'expand-terrace' },
 ];
 
 export const slot = (id: string): Slot | undefined => SLOTS.find((s) => s.id === id);
+
+/** The room a slot is in. */
+export const roomOf = (s: Slot): RoomId => s.room ?? 'main';
 
 /** Where visiting cats come in: just off the bottom edge of the floor. */
 export const DOOR = { x: 180, y: 650 };
 /** The clear aisle between the tables: visitors walk up it, then turn off to their seat. */
 export const AISLE_X = 180;
 
+/** Where, along the right edge of the main room and the left edge of the annex, cats pass between the two rooms. */
+export const PASSAGE_Y = 330;
+/** The passage: the main room's side is its right edge, the annex's side its left edge (annex x is ANNEX_OFFSET + x). */
+export const MAIN_EXIT_X = 352;
+export const ANNEX_ENTRY_X = 8;
+
 /**
- * The walk in from the door to just before a seat: straight up the aisle to the seat's row, then straight across to its
- * approach point. Neither line crosses furniture in any slot (a test checks, with every slot filled).
+ * The walk in from the door to just before a seat: straight up the aisle to the seat's row, then straight across to its approach
+ * point. For a seat in the annex it goes up the aisle to the passage, through into the annex and along its aisle first. None of the
+ * straight lines crosses furniture in any slot (a test checks, with every slot of both rooms filled).
  */
-export function inboundRoute(approach: { x: number; y: number }): { x: number; y: number }[] {
-  return [DOOR, { x: AISLE_X, y: approach.y }, approach];
+export function inboundRoute(approach: { x: number; y: number }, room: RoomId = 'main'): { x: number; y: number }[] {
+  if (room === 'main') return [DOOR, { x: AISLE_X, y: approach.y }, approach];
+  const aisle = ANNEX_OFFSET + AISLE_X;
+  return [DOOR, { x: AISLE_X, y: PASSAGE_Y }, { x: MAIN_EXIT_X, y: PASSAGE_Y }, { x: ANNEX_OFFSET + ANNEX_ENTRY_X, y: PASSAGE_Y }, { x: aisle, y: PASSAGE_Y }, { x: aisle, y: approach.y }, approach];
 }
 
 /**

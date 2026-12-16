@@ -72,6 +72,7 @@ export class MainMenuScene extends Phaser.Scene {
     // Dev shortcut: /?scene=Cafe, Play, Kitchen or Poses skips the title screen. Stripped from production builds.
     const target = import.meta.env.DEV ? new URLSearchParams(location.search).get('scene') : null;
     if (target === 'Cafe' || target === 'Poses' || target === 'Kitchen') this.scene.start(target);
+    else if (target === 'Annex') this.scene.start('Cafe', { room: 'annex' }); // dev: straight into the second room (build it first with ?fish=200&level=2)
     else if (target === 'Play') this.scene.start('Play', { catId: new URLSearchParams(location.search).get('cat') ?? 'mochi' });
   }
 }
