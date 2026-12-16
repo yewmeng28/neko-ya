@@ -27,6 +27,21 @@ const MAX_FRAME_MS = 250;
 const SLOTS = 3;
 
 const FONT = { fontFamily: 'monospace' };
+
+/**
+ * The border round an order or a station says what it needs from the player at a glance, and does not depend on telling two similar
+ * fills apart: a thick terracotta border means "do something here now", a thick green one means "ready: go and use it", and the
+ * ordinary thin outline means nothing is needed.
+ */
+type Attention = 'none' | 'now' | 'ready';
+const BORDER: Record<Attention, { width: number; colour: number }> = {
+  none: { width: 2, colour: PAL.outline },
+  now: { width: 4, colour: PAL.terracotta },
+  ready: { width: 4, colour: PAL.sageDark },
+};
+const frame = (box: Phaser.GameObjects.Rectangle, level: Attention): void => {
+  box.setStrokeStyle(BORDER[level].width, BORDER[level].colour);
+};
 const text = (scene: Phaser.Scene, x: number, y: number, s: string, size: number, colour: number = PAL.cream) =>
   scene.add.text(x, y, s, { ...FONT, fontSize: `${size}px`, color: css(colour) }).setOrigin(0.5);
 
@@ -40,6 +55,9 @@ interface Card {
 
 interface StationView {
   id: StationId;
+  /** The middle of the station's picture, where a stirring finger circles. */
+  cx: number;
+  cy: number;
   box: Phaser.GameObjects.Rectangle;
   /** The animated props: fish, milk, kettle, grill... (see ui/StationArt.ts). */
   art: StationArt;
@@ -72,10 +90,15 @@ export class KitchenScene extends Phaser.Scene {
   /** Everything in the pantry & shop panel while it is open (empty when closed). */
   private shopObjects!: Phaser.GameObjects.GameObject[];
   private leaving = false;
+  /** The finger that is down on a station right now (for holding, stirring and swiping), if any. */
+  private gesture: { station: StationId; startX: number; startY: number; startT: number; lastAngle: number } | null = null;
+  private stirClock = 0;
 
   init(): void {
     // Phaser reuses this scene object on every visit: nothing from the last one may survive (see sceneRestart.test.ts).
     this.leaving = false;
+    this.gesture = null;
+    this.stirClock = 0;
     this.shopObjects = [];
   }
 
@@ -99,10 +122,17 @@ export class KitchenScene extends Phaser.Scene {
     this.staffLine = text(this, 268, 604, '', 10, PAL.creamShade).setWordWrapWidth(168).setAlign('center');
     this.drawBackButton();
     this.drawPantryButton();
+    // The finger can wander off the station it started on while stirring or holding, so these listen to the whole screen.
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onGestureMove(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onGestureEnd(p));
+    this.input.on('gameout', () => this.onGestureEnd(this.input.activePointer));
   }
 
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, MAX_FRAME_MS);
+    // A finger still down when one hold step ends and the next begins carries straight on into it.
+    const g = this.gesture;
+    if (g && kitchen.jobs[g.station]?.prep.inputKind === 'hold') kitchen.hold(g.station, true);
     // Staff keep working while the player is in here: a barista who is at her post takes up orders and makes them.
     staff.update(kitchen, Object.fromEntries(STAFF.map((r) => [r.catId, catStateFor(r.catId)])));
     const events = kitchen.update(dt);
@@ -169,14 +199,14 @@ export class KitchenScene extends Phaser.Scene {
     const h = 100;
     const box = this.add.rectangle(x, y, w, h, PAL.creamShade).setOrigin(0).setStrokeStyle(2, PAL.outline);
     box.setInteractive({ useHandCursor: true });
-    box.on('pointerdown', () => this.onStationTap(id));
+    box.on('pointerdown', (p: Phaser.Input.Pointer) => this.onStationDown(id, p));
     const title = text(this, x + 8, y + 9, name, 10, PAL.outline).setOrigin(0, 0.5).setDepth(4);
     const art = new StationArt(this, id, x + w / 2, y + 76);
     const prompt = text(this, x + w / 2, y + 86, '', 10, PAL.outline).setWordWrapWidth(w - 12).setAlign('center').setDepth(4);
     const barBack = this.add.rectangle(x + 12, y + h - 5, w - 24, 4, PAL.outline).setOrigin(0, 0.5);
     const bar = this.add.rectangle(x + 12, y + h - 5, 0, 4, PAL.sage).setOrigin(0, 0.5);
     const worker = this.add.image(x + w - 20, y + 26, atlasKey('yuki'), 'idle_0').setVisible(false).setDepth(4);
-    return { id, box, art, title, worker, prompt, barBack, bar };
+    return { id, cx: x + w / 2, cy: y + 48, box, art, title, worker, prompt, barBack, bar };
   }
 
   private drawBackButton(): void {
@@ -289,6 +319,7 @@ export class KitchenScene extends Phaser.Scene {
       card.note.setText(state);
       card.note.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
       card.box.setFillStyle(t.status === 'waiting' ? PAL.cream : t.status === 'cooking' ? PAL.honeyLight : PAL.sage);
+      frame(card.box, t.status === 'ready' ? 'ready' : t.status === 'waiting' && !missing ? 'now' : 'none'); // an order that can be started is waiting for you
     });
 
     const ready = kitchen.shelf;
@@ -298,8 +329,10 @@ export class KitchenScene extends Phaser.Scene {
       if (t) {
         card.note.setText('ready');
         card.box.setFillStyle(PAL.sage);
+        frame(card.box, 'ready');
       } else {
         card.box.setFillStyle(PAL.walnut);
+        frame(card.box, 'none');
       }
     });
 
@@ -318,10 +351,12 @@ export class KitchenScene extends Phaser.Scene {
           s.prompt.setText(`${catDef(w.catId).name} is making it...`);
           s.prompt.setColor(css(PAL.outline));
           s.box.setFillStyle(PAL.creamShade);
+          frame(s.box, 'none'); // a staff cat is on it
         } else {
           s.prompt.setText(job.prep.prompt);
           s.prompt.setColor(css(job.prep.wantsTap ? PAL.terracotta : PAL.outline));
           s.box.setFillStyle(job.prep.wantsTap ? PAL.cream : PAL.creamShade);
+          frame(s.box, job.prep.wantsTap ? 'now' : 'none'); // the step is waiting for a finger
         }
         const left = !w ? job.prep.timeoutLeft : null;
         if (left !== null) {
@@ -338,6 +373,7 @@ export class KitchenScene extends Phaser.Scene {
         s.prompt.setColor(css(missing ? PAL.terracotta : PAL.outlineSoft));
         s.bar.width = 0;
         s.box.setFillStyle(next && !missing ? PAL.cream : PAL.creamShade);
+        frame(s.box, next && !missing ? 'ready' : 'none'); // an order is waiting to be started here
       }
     }
   }
@@ -370,13 +406,17 @@ export class KitchenScene extends Phaser.Scene {
     }
   }
 
-  private onStationTap(id: StationId): void {
-    const view = this.stations.find((s) => s.id === id)!;
-    if (kitchen.jobs[id]?.staff) {
-      this.say(`${catDef(kitchen.jobs[id]!.staff!.catId).name} is on it.`);
+  /**
+   * A finger goes down on a station. What it does depends on the step: a tap counts at once; a hold starts pressing; a stir
+   * starts following the finger round; a swipe waits to see which way the finger goes (see `onGestureEnd`).
+   */
+  private onStationDown(id: StationId, pointer: Phaser.Input.Pointer): void {
+    const job = kitchen.jobs[id];
+    if (job?.staff) {
+      this.say(`${catDef(job.staff.catId).name} is on it.`);
       return;
     }
-    if (!kitchen.jobs[id]) {
+    if (!job) {
       const next = kitchen.nextFor(id);
       if (!next) this.say('Nothing to make here right now.');
       else {
@@ -385,15 +425,84 @@ export class KitchenScene extends Phaser.Scene {
       }
       return;
     }
-    const job = kitchen.jobs[id]!;
+    const view = this.stations.find((s) => s.id === id)!;
+    const kind = job.prep.inputKind;
+    if (kind === 'tap') {
+      this.tapStation(view);
+    } else if (kind === 'hold' || kind === 'stir' || kind === 'swipe') {
+      this.gesture = { station: id, startX: pointer.x, startY: pointer.y, startT: this.time.now, lastAngle: this.angleAround(view, pointer) };
+      if (kind === 'hold') kitchen.hold(id, true);
+    } else {
+      this.say('Wait for it...');
+    }
+  }
+
+  /** A plain tap on a station whose step wants one. */
+  private tapStation(view: StationView): void {
+    const job = kitchen.jobs[view.id]!;
     const ticket = kitchen.ticket(job.ticketId);
     const before = ticket ? artStateOf(job, ticket.item, ticket.stage) : null; // the step as it is when the finger lands
-    const { result, events } = kitchen.tap(id);
+    const { result, events } = kitchen.tap(view.id);
+    if (result.counted) {
+      this.playSound(result.sound);
+      if (before) view.art.tapped({ ...before, tapsDone: before.tapsDone + 1 });
+    }
+    for (const e of events) this.onReady(e);
+  }
+
+  /** The angle of a pointer around a station's middle, in radians. */
+  private angleAround(view: StationView, pointer: Phaser.Input.Pointer): number {
+    return Math.atan2(pointer.y - view.cy, pointer.x - view.cx);
+  }
+
+  /** The finger moves while down: a stir follows it round the station. */
+  private onGestureMove(pointer: Phaser.Input.Pointer): void {
+    const g = this.gesture;
+    if (!g) return;
+    const job = kitchen.jobs[g.station];
+    const view = this.stations.find((s) => s.id === g.station)!;
+    if (!job || job.prep.inputKind !== 'stir') return;
+    // Too close to the middle the angle jumps about; ignore it.
+    if (Math.hypot(pointer.x - view.cx, pointer.y - view.cy) < 7) return;
+    const angle = this.angleAround(view, pointer);
+    let delta = angle - g.lastAngle;
+    if (delta > Math.PI) delta -= Math.PI * 2;
+    else if (delta < -Math.PI) delta += Math.PI * 2;
+    g.lastAngle = angle;
+    if (Math.abs(delta) > 1.6) return; // the finger jumped across the middle: not a stir
+    const { result, events } = kitchen.stir(g.station, delta);
+    if (result.counted && Math.abs(delta) > 0.05) this.stirClock += Math.abs(delta);
+    if (this.stirClock > 2.2) {
+      this.stirClock = 0;
+      this.playSound(result.sound);
+    }
+    for (const e of events) this.onReady(e);
+  }
+
+  /** The finger lifts: a hold ends, and a quick flick across a station is a swipe. */
+  private onGestureEnd(pointer: Phaser.Input.Pointer): void {
+    const g = this.gesture;
+    if (!g) return;
+    this.gesture = null;
+    const job = kitchen.jobs[g.station];
+    kitchen.hold(g.station, false);
+    if (!job || job.prep.inputKind !== 'swipe') return;
+    const dx = pointer.x - g.startX;
+    const dy = pointer.y - g.startY;
+    if (Math.hypot(dx, dy) < 28 || this.time.now - g.startT > 700) {
+      this.say('Swipe across the station!');
+      return;
+    }
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy < 0 ? 'up' : 'down';
+    const view = this.stations.find((s) => s.id === g.station)!;
+    const ticket = kitchen.ticket(job.ticketId);
+    const before = ticket ? artStateOf(job, ticket.item, ticket.stage) : null;
+    const { result, events } = kitchen.swipe(g.station, dir);
     if (result.counted) {
       this.playSound(result.sound);
       if (before) view.art.tapped({ ...before, tapsDone: before.tapsDone + 1 });
     } else {
-      this.say('Wait for it...');
+      this.say(`Swipe ${job.prep.step?.kind === 'swipe' && job.prep.step.dir !== 'side' && job.prep.step.dir !== 'any' ? job.prep.step.dir : 'across'}!`);
     }
     for (const e of events) this.onReady(e);
   }
@@ -427,6 +536,7 @@ export class KitchenScene extends Phaser.Scene {
   private leave(): void {
     if (this.leaving) return;
     this.leaving = true;
+    kitchen.releaseAll();
     const cam = this.cameras.main;
     cam.fadeOut(250, 0, 0, 0);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start('Cafe', { fromKitchen: true }));

@@ -3,6 +3,8 @@ import { MENU, menuAt } from '../data/menu';
 import { MENU_ITEMS_WITHOUT_RECIPE, RECIPES, recipeFor, STATIONS } from '../data/recipes';
 import { Kitchen, RECIPE_STATIONS_OK } from './Kitchen';
 import { Prep } from './Prep';
+import { cookStage, doStep, playStage } from './kitchenTestUtil';
+import { swipeMatches } from './Prep';
 
 describe('recipes', () => {
   it('every menu item has a recipe, and every stage a real station', () => {
@@ -17,10 +19,12 @@ describe('recipes', () => {
         expect(st.steps.length, r.item).toBeGreaterThan(0);
         for (const s of st.steps) {
           if (s.kind === 'tap') expect(s.taps).toBeGreaterThan(0);
-          else expect(s.ms).toBeGreaterThan(0);
+          else if (s.kind === 'swipe') expect(s.count).toBeGreaterThan(0);
+          else if (s.kind === 'stir') expect(s.turns).toBeGreaterThan(0);
+          else expect(s.ms).toBeGreaterThan(0); // hold and wait
         }
         // A stage never ends on a wait: the player takes it out, or moves it on.
-        expect(st.steps[st.steps.length - 1].kind, r.item).toBe('tap');
+        expect(st.steps[st.steps.length - 1].kind, r.item).not.toBe('wait');
       }
     }
   });
@@ -64,8 +68,11 @@ describe('recipes', () => {
     for (const cat of ['food', 'drink', 'snack'] as const) expect(MENU.some((m) => m.category === cat && m.minLevel === 1), cat).toBe(true);
     expect(MENU.some((m) => m.minLevel === 2)).toBe(true);
     expect(MENU.some((m) => m.minLevel === 3)).toBe(true);
+    expect(MENU.some((m) => m.minLevel === 4)).toBe(true);
+    expect(MENU.some((m) => m.minLevel === 5)).toBe(true);
     expect(menuAt(1).length).toBeLessThan(menuAt(3).length);
-    expect(menuAt(3).length).toBe(MENU.length);
+    expect(menuAt(3).length).toBeLessThan(menuAt(5).length);
+    expect(menuAt(5).length).toBe(MENU.length);
   });
 });
 
@@ -79,11 +86,11 @@ describe('Prep', () => {
     expect(p.progress).toBe(1);
   });
   it('tapping while it waits changes nothing (it cannot be spoiled)', () => {
-    const p = new Prep(recipeFor('milk').stages[0]);
-    p.tap(); // pour
+    const p = new Prep(recipeFor('tea').stages[0]);
+    p.tap(); // add the catnip
     expect(p.wantsTap).toBe(false);
     for (let i = 0; i < 20; i++) expect(p.tap().counted).toBe(false);
-    p.update(2499);
+    p.update(2999);
     expect(p.done).toBe(false);
     p.update(1);
     expect(p.wantsTap).toBe(true);
@@ -102,7 +109,12 @@ describe('Prep', () => {
     let last = -1;
     for (let i = 0; i < 400 && !p.done; i++) {
       p.update(50);
-      if (p.wantsTap) p.tap();
+      if (p.wantsTap) {
+        p.press(true);
+        p.stir(0.8);
+        p.swipe('up');
+        p.tap();
+      }
       expect(p.progress).toBeGreaterThanOrEqual(last);
       last = p.progress;
     }
@@ -116,14 +128,7 @@ function make(item: string, id = 1) {
   return k;
 }
 
-function cook(k: Kitchen, id: number) {
-  const r = k.start(id);
-  if (!r.ok) throw new Error(r.reason);
-  for (let i = 0; i < 400 && !k.hasDishFor(id); i++) {
-    k.update(50);
-    k.tap(r.station);
-  }
-}
+const cook = cookStage;
 
 describe('Kitchen', () => {
   it('an order becomes a dish on the shelf, and serving takes it away', () => {
@@ -176,7 +181,7 @@ describe('Kitchen', () => {
     k.start(1);
     let ready = 0;
     for (let i = 0; i < 400; i++) {
-      ready += k.update(50).length + k.tap('pot').events.length;
+      ready += k.update(50).length + doStep(k, 'pot').length;
     }
     expect(ready).toBe(1);
   });
@@ -277,16 +282,7 @@ describe('cooking from the pantry', () => {
 });
 
 describe('a dish made at several stations', () => {
-  const finishStage = (k: Kitchen, id: number) => {
-    const r = k.start(id);
-    if (!r.ok) throw new Error(r.reason);
-    const events: ReturnType<Kitchen['update']> = [];
-    for (let i = 0; i < 600 && k.ticket(id)?.status === 'cooking'; i++) {
-      events.push(...k.update(50));
-      events.push(...k.tap(r.station).events);
-    }
-    return events;
-  };
+  const finishStage = (k: Kitchen, id: number) => cookStage(k, id);
 
   it('moves from station to station, one stage at a time, and only then goes to the shelf', () => {
     const k = new Kitchen();
@@ -370,7 +366,7 @@ describe('timed kitchen steps', () => {
     const k = new Kitchen();
     k.addTicket(1, 'milk', 'grey');
     k.start(1);
-    k.tap('pot'); // pour into pot -> step 1 (Warming...)
+    doStep(k, 'pot'); // hold to pour -> step 1 (Warming...)
     k.update(2500); // done warming -> step 2 (Steaming! Tap to pour out)
     expect(k.jobs.pot?.prep.index).toBe(2);
     expect(k.jobs.pot?.prep.timeoutLeft).toBe(1);
@@ -384,17 +380,17 @@ describe('timed kitchen steps', () => {
     const k = new Kitchen();
     k.addTicket(1, 'taiyaki', 'grey');
     k.start(1);
-    k.tap('iron'); // press batter -> step 1 (Baking...)
-    k.update(2500); // done baking -> step 2 (Tap to flip!)
+    doStep(k, 'iron'); // hold to press the batter -> step 1 (Baking...)
+    k.update(2500); // done baking -> step 2 (Swipe up to flip!)
     expect(k.jobs.iron?.prep.index).toBe(2);
     const burn1 = k.update(3500);
     expect(burn1).toEqual([expect.objectContaining({ type: 'expired', station: 'iron', kind: 'restart' })]);
     expect(k.jobs.iron?.prep.index).toBe(0); // restarted fresh
 
     // Now flip in time, bake second side, and miss takeout
-    k.tap('iron');
+    doStep(k, 'iron'); // press
     k.update(2500);
-    k.tap('iron'); // flip!
+    k.swipe('iron', 'up'); // flip!
     k.update(2000); // done baking -> step 4 (Golden! Tap to take out)
     expect(k.jobs.iron?.prep.index).toBe(4);
     const burn2 = k.update(3500);
@@ -402,3 +398,175 @@ describe('timed kitchen steps', () => {
     expect(k.jobs.iron?.prep.index).toBe(0);
   });
 });
+
+describe('more ways to use the finger than tapping', () => {
+  it('the menu uses every kind of action: tap, hold, stir and swipe', () => {
+    const kinds = new Set(RECIPES.flatMap((r) => r.stages.flatMap((st) => st.steps.map((s) => s.kind))));
+    for (const k of ['tap', 'hold', 'stir', 'swipe', 'wait']) expect(kinds.has(k as never), k).toBe(true);
+  });
+  it('there are many dishes that need several stations, and some that need three', () => {
+    const multi = RECIPES.filter((r) => r.stages.length > 1);
+    expect(multi.length).toBeGreaterThanOrEqual(9);
+    expect(RECIPES.filter((r) => r.stages.length >= 3).length).toBeGreaterThanOrEqual(2);
+    // a dish never visits the same station twice in a row (it would simply be one stage)
+    for (const r of RECIPES) r.stages.forEach((st, i) => i > 0 && expect(st.station, r.item).not.toBe(r.stages[i - 1].station));
+  });
+  it('every dish can still be made from start to finish, whatever kind of step it has', () => {
+    for (const m of MENU) {
+      const k = new Kitchen();
+      k.addTicket(1, m.id, 'grey');
+      for (let i = 0; i < recipeFor(m.id).stages.length; i++) cookStage(k, 1);
+      expect(k.hasDishFor(1), m.id).toBe(true);
+    }
+  });
+
+  describe('holding', () => {
+    const hold = () => new Prep(recipeFor('milk').stages[0]); // the first step: hold to pour
+    it('only counts while the finger is down, and keeps what it has when the finger lifts', () => {
+      const p = hold();
+      expect(p.inputKind).toBe('hold');
+      p.update(5000); // not pressing: nothing happens
+      expect(p.stepProgress).toBe(0);
+      p.press(true);
+      p.update(450);
+      expect(p.holding).toBe(true);
+      expect(p.stepProgress).toBeCloseTo(0.5);
+      p.press(false);
+      p.update(5000);
+      expect(p.stepProgress).toBeCloseTo(0.5);
+      p.press(true);
+      p.update(450);
+      expect(p.index).toBe(1); // done: on to the warming
+      expect(p.holding).toBe(false); // the next step starts with the finger up
+    });
+    it('taps, stirs and swipes do nothing to a hold', () => {
+      const p = hold();
+      expect(p.tap().counted).toBe(false);
+      expect(p.stir(3).counted).toBe(false);
+      expect(p.swipe('up').counted).toBe(false);
+    });
+  });
+
+  describe('stirring', () => {
+    const stirStep = () => {
+      const p = new Prep(recipeFor('broth').stages[0]);
+      p.tap(); // add the salmon
+      return p;
+    };
+    it('needs the full number of circles, in either direction', () => {
+      for (const sign of [1, -1]) {
+        const p = stirStep();
+        expect(p.inputKind).toBe('stir');
+        expect(p.turns).toBe(1);
+        for (let i = 0; i < 7; i++) expect(p.stir((sign * Math.PI * 2) / 8).stepDone).toBe(false);
+        expect(p.turnsDone).toBeCloseTo(7 / 8);
+        expect(p.stir((sign * Math.PI * 2) / 8).stepDone).toBe(true);
+      }
+    });
+    it('going back the other way undoes progress, so scribbling to and fro gets nowhere', () => {
+      const p = stirStep();
+      p.stir(1);
+      p.stir(1);
+      p.stir(-1.5);
+      expect(p.turnsDone * Math.PI * 2).toBeCloseTo(0.5);
+      for (let i = 0; i < 50; i++) {
+        p.stir(0.5);
+        p.stir(-0.5);
+      }
+      expect(p.stepProgress).toBeLessThan(0.2);
+    });
+    it('ignores nonsense and the wrong kind of action', () => {
+      const p = stirStep();
+      expect(p.stir(0).counted).toBe(false);
+      expect(p.stir(NaN).counted).toBe(false);
+      expect(p.tap().counted).toBe(false);
+      expect(p.swipe('left').counted).toBe(false);
+    });
+  });
+
+  describe('swiping', () => {
+    it('matches the direction it asks for ("side" means left or right, "up" only up)', () => {
+      expect(swipeMatches('up', 'up')).toBe(true);
+      expect(swipeMatches('up', 'down')).toBe(false);
+      expect(swipeMatches('side', 'left')).toBe(true);
+      expect(swipeMatches('side', 'right')).toBe(true);
+      expect(swipeMatches('side', 'up')).toBe(false);
+      expect(swipeMatches('any', 'down')).toBe(true);
+    });
+    it('counts swipes the right way and ignores the wrong way', () => {
+      const p = new Prep(recipeFor('seared-salmon').stages[0]); // swipe across to slice, three times
+      expect(p.inputKind).toBe('swipe');
+      expect(p.swipe('up').counted).toBe(false);
+      expect(p.swipe('left').counted).toBe(true);
+      expect(p.swipe('right').counted).toBe(true);
+      expect(p.prompt).toContain('2/3');
+      expect(p.swipe('left').stepDone).toBe(true);
+      expect(p.done).toBe(true);
+    });
+    it('flipping on the grill needs an upward flick, not a tap', () => {
+      const k = new Kitchen();
+      k.addTicket(1, 'seared-salmon', 'grey');
+      cookStage(k, 1); // sliced
+      k.start(1);
+      doStep(k, 'grill'); // lay it on
+      k.update(3000); // sears
+      expect(k.jobs.grill?.prep.inputKind).toBe('swipe');
+      expect(k.tap('grill').result.counted).toBe(false);
+      expect(k.swipe('grill', 'down').result.counted).toBe(false);
+      expect(k.swipe('grill', 'up').result.counted).toBe(true);
+    });
+  });
+
+  describe('through the kitchen', () => {
+    it('routes holding, stirring and swiping to the right station, and not to a staff cat\'s job', () => {
+      const k = new Kitchen();
+      k.addTicket(1, 'milk', 'grey');
+      k.start(1);
+      k.hold('pot', true);
+      k.update(900);
+      expect(k.jobs.pot?.prep.index).toBe(1);
+      expect(k.stir('board', 1).result.counted).toBe(false); // nothing at the board
+      k.hold('board', true); // nothing there: harmless
+
+      const k2 = new Kitchen();
+      k2.addTicket(1, 'milk', 'grey');
+      k2.update(5000);
+      k2.staffTake('yuki', ['pot'], 9000, 3000);
+      k2.hold('pot', true);
+      k2.update(100);
+      expect(k2.jobs.pot?.prep.holding).toBe(false); // her job is hers: a finger cannot hold it
+      expect(k2.swipe('pot', 'up').result.counted).toBe(false);
+    });
+    it('releaseAll lifts every finger', () => {
+      const k = new Kitchen();
+      k.addTicket(1, 'milk', 'grey');
+      k.start(1);
+      k.hold('pot', true);
+      k.releaseAll();
+      k.update(2000);
+      expect(k.jobs.pot?.prep.stepProgress).toBe(0);
+    });
+    it('a timed swipe expires like a timed tap (taiyaki must be flipped in time)', () => {
+      const k = new Kitchen();
+      k.addTicket(1, 'taiyaki', 'grey');
+      k.start(1);
+      doStep(k, 'iron');
+      k.update(2500);
+      const events = k.update(3500);
+      expect(events).toEqual([expect.objectContaining({ type: 'expired', kind: 'restart' })]);
+    });
+    it('the second station of a dish with a stirring step carries on after the first', () => {
+      const k = new Kitchen();
+      k.addTicket(1, 'chicken-soup', 'grey'); // board, then pot
+      playStage(k, cookStageStation(k, 1));
+      expect(k.ticket(1)).toMatchObject({ stage: 1, status: 'waiting' });
+      expect(k.stationFor(k.ticket(1)!)).toBe('pot');
+    });
+  });
+});
+
+function cookStageStation(k: Kitchen, id: number) {
+  const r = k.start(id);
+  if (!r.ok) throw new Error(r.reason);
+  return r.station;
+}

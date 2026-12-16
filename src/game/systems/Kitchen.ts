@@ -100,11 +100,37 @@ export class Kitchen {
     return this.tickets.find((t) => t.status === 'waiting' && this.stationFor(t) === station);
   }
 
-  tap(station: StationId): { result: TapResult; events: KitchenEvent[] } {
+  /** What a player's tap, stir, swipe or press does at a station (nothing at all if a staff cat is on it, or it is idle). */
+  private act(station: StationId, fn: (p: Prep) => TapResult): { result: TapResult; events: KitchenEvent[] } {
     const job = this.jobs[station];
     if (!job || job.staff) return { result: { counted: false, stepDone: false, sound: null }, events: [] };
-    const result = job.prep.tap();
+    const result = fn(job.prep);
     return { result, events: this.finish(station) };
+  }
+
+  tap(station: StationId): { result: TapResult; events: KitchenEvent[] } {
+    return this.act(station, (p) => p.tap());
+  }
+
+  /** A swipe across a station, up, down, left or right. */
+  swipe(station: StationId, dir: 'up' | 'down' | 'left' | 'right'): { result: TapResult; events: KitchenEvent[] } {
+    return this.act(station, (p) => p.swipe(dir));
+  }
+
+  /** The finger has gone round a station's middle by `angle` radians (stirring). */
+  stir(station: StationId, angle: number): { result: TapResult; events: KitchenEvent[] } {
+    return this.act(station, (p) => p.stir(angle));
+  }
+
+  /** The finger goes down on, or lifts from, a station (holding). Time is counted in `update` while it is down. */
+  hold(station: StationId, down: boolean): void {
+    const job = this.jobs[station];
+    if (job && !job.staff) job.prep.press(down);
+  }
+
+  /** Lift every finger (the player left, or let go somewhere else). */
+  releaseAll(): void {
+    for (const s of STATIONS) this.hold(s.id, false);
   }
 
   update(dtMs: number): KitchenEvent[] {

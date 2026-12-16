@@ -16,7 +16,11 @@ const mix = (a: number, b: number, t: number): number => {
 };
 
 /** Which meat a dish is made of (for the colours of what is sliced and seared). */
-export const meatOf = (item: string): string => (item.includes('chicken') ? 'chicken' : item === 'tuna' || item === 'taiyaki' ? 'tuna' : 'salmon');
+export const meatOf = (item: string): string => (item.includes('chicken') || item === 'yaki-onigiri' ? 'chicken' : item.includes('tuna') || item.includes('taiyaki') ? 'tuna' : 'salmon');
+
+/** Dishes that end up in a bowl rather than a cup, and the ones whose pot stage cooks rice first. */
+const BOWL_DISHES = ['rice-bowl', 'yaki-onigiri', 'seared-tuna-bowl', 'chicken-soup', 'chowder'];
+const RICE_FIRST = ['rice-bowl', 'yaki-onigiri', 'seared-tuna-bowl'];
 
 /**
  * One station's animated scene: the props, and what happens to them in each step. Subclasses draw a station; the rules (which
@@ -261,6 +265,13 @@ class VesselArt extends Art {
   private clock = 0;
   private emit = 0;
   private serveBowl = false;
+  /** The liquid as this step began (a hold or a stir moves it gradually from here), and the spoon turning in a stir. */
+  private stepStart = { level: 0, colour: LIQUID.water as number };
+  private spoon: Phaser.GameObjects.Image | null = null;
+  private swirlAcc = 0;
+  private lastTurns = 0;
+  private shake = 0;
+  private holdPouring = false;
 
   constructor(scene: Phaser.Scene, cx: number, baseY: number, station: StationId) {
     super(scene, cx, baseY);
@@ -323,26 +334,41 @@ class VesselArt extends Art {
   begin(s: ArtState): void {
     this.clearBits();
     this.cup.level = 0;
-    this.serveBowl = s.item === 'rice-bowl';
+    this.serveBowl = BOWL_DISHES.includes(s.item);
     this.cupImg.setVisible(!this.serveBowl);
     this.bowlImg.setVisible(this.serveBowl);
     this.grp.setAngle(0);
     const station = this.vessel === POT ? 'pot' : this.vessel === KETTLE ? 'kettle' : 'mixer';
     if (station === 'kettle') this.liq = { level: 0.6, colour: LIQUID.water };
     else if (s.item === 'milk-tea' && station === 'pot') this.liq = { level: 0.35, colour: LIQUID.tea };
-    else if (s.item === 'broth' || s.item === 'rice-bowl') this.liq = { level: 0.4, colour: LIQUID.water };
+    else if (s.item === 'grass-latte' && station === 'pot') this.liq = { level: 0.5, colour: LIQUID.smoothie }; // carried over from the mixer
+    else if (station === 'pot' && (s.item === 'broth' || s.item === 'chicken-soup' || s.item === 'chowder' || (s.stage === 0 && RICE_FIRST.includes(s.item)))) this.liq = { level: 0.4, colour: LIQUID.water };
     else this.liq = { level: 0, colour: LIQUID.milk };
     this.from = this.to = this.liq.colour;
   }
 
   enter(s: ArtState): void {
     this.from = this.liq.colour;
+    this.stepStart = { level: this.liq.level, colour: this.liq.colour };
     if (s.action === 'warm') this.to = mix(this.liq.colour, 0xf4d6c0, 0.55);
     else if (s.action === 'steep') this.to = LIQUID.tea;
-    else if (s.action === 'simmer') this.to = s.item === 'broth' ? LIQUID.broth : LIQUID.rice;
+    else if (s.action === 'simmer') this.to = s.item === 'chowder' ? 0xe8dcc0 : s.item === 'broth' || s.item === 'chicken-soup' ? LIQUID.broth : LIQUID.rice;
     else this.to = this.liq.colour;
-    if (s.action === 'whisk') this.whisk.setVisible(true).setPosition(this.vx, this.surfaceY() + 6);
-    else this.whisk.setVisible(false);
+    // A stir uses a whisk for frothing and blending, a ladle for soups and custards; the finger moves it (see `update`).
+    this.spoon = s.kind === 'stir' ? (s.action === 'whisk' || s.action === 'blend' ? this.whisk : this.ladle) : null;
+    this.whisk.setVisible(this.spoon === this.whisk);
+    this.ladle.setVisible(this.spoon === this.ladle);
+    this.lastTurns = s.turnsDone;
+    if (s.kind === 'hold' && s.action === 'pour' && !s.isLast) {
+      // Holding to pour: the jug tips over the vessel and stays there while the finger does.
+      this.holdPouring = true;
+      this.jug.setVisible(true).setAlpha(1).setAngle(-12).setPosition(this.vx + 24, this.rimY() - 22);
+    } else if (this.holdPouring) {
+      // The hold is over: put the jug away (a tapped pour puts its own away when it has finished).
+      this.holdPouring = false;
+      this.jug.setVisible(false);
+      this.stream.setVisible(false);
+    }
   }
 
   tap(s: ArtState): void {
@@ -401,7 +427,7 @@ class VesselArt extends Art {
     const top = this.rimY() - 30;
     const item = s.item;
     const specs: { key: string; n: number; tint?: number }[] =
-      this.vessel === KETTLE ? [{ key: K.leaf, n: 5 }] : this.vessel === MIXER ? [{ key: K.grass, n: 4 }] : item === 'rice-bowl' ? [{ key: K.grain, n: 12 }] : [{ key: K.slice('salmon'), n: 2 }];
+      this.vessel === KETTLE ? [{ key: K.leaf, n: 5 }] : this.vessel === MIXER ? [{ key: K.grass, n: 4 }] : s.stage === 0 && RICE_FIRST.includes(item) ? [{ key: K.grain, n: 12 }] : [{ key: K.slice(item.includes('chicken') ? 'chicken' : 'salmon'), n: 2 }];
     for (const sp of specs) {
       for (let i = 0; i < sp.n; i++) {
         const x = this.vx - 18 + Phaser.Math.Between(0, 36);
@@ -423,16 +449,22 @@ class VesselArt extends Art {
     }
     // The first ingredient clouds the liquid a little, and a grass-and-milk mix starts to look green.
     if (this.vessel === MIXER) this.fillTo(0.25, LIQUID.grass, 500);
-    else if (item === 'rice-bowl') this.fillTo(this.liq.level, mix(LIQUID.water, LIQUID.rice, 0.4), 600);
-    else if (item === 'broth') this.fillTo(this.liq.level, mix(LIQUID.water, LIQUID.broth, 0.35), 600);
+    else if (s.stage === 0 && RICE_FIRST.includes(item)) this.fillTo(this.liq.level, mix(LIQUID.water, LIQUID.rice, 0.4), 600);
+    else if (item === 'broth' || item === 'chicken-soup') this.fillTo(this.liq.level, mix(LIQUID.water, LIQUID.broth, 0.35), 600);
   }
 
   /** A jug tips and a white stream fills the vessel. */
-  private pourIn(s: ArtState): void {
+  /** What the liquid becomes when milk has been poured in: how high it stands, and what colour. */
+  private pourTarget(s: ArtState): { level: number; colour: number } {
     const item = s.item;
-    const latte = 0xd8c49a;
-    const colour = item === 'milk-tea' ? latte : item === 'smoothie' ? mix(LIQUID.grass, LIQUID.milk, 0.5) : LIQUID.milk;
-    const level = item === 'smoothie' ? 0.55 : item === 'milk-tea' ? 0.75 : 0.62;
+    if (item === 'milk-tea') return { level: 0.75, colour: 0xd8c49a };
+    if (item === 'smoothie' || item === 'grass-latte') return { level: 0.55, colour: mix(LIQUID.grass, LIQUID.milk, 0.5) };
+    if (item === 'chowder') return { level: 0.7, colour: mix(this.stepStart.colour, LIQUID.milk, 0.6) };
+    return { level: 0.62, colour: LIQUID.milk };
+  }
+
+  private pourIn(s: ArtState): void {
+    const { colour, level } = this.pourTarget(s);
     this.jug.setVisible(true).setAngle(0).setPosition(this.vx + 24, this.rimY() - 22);
     this.stream.setFillStyle(LIQUID.milk).setPosition(this.vx + 2, this.rimY() - 12).setSize(5, 0).setVisible(true);
     this.scene.tweens.add({ targets: this.jug, angle: -42, duration: 220 });
@@ -497,6 +529,7 @@ class VesselArt extends Art {
   override update(dt: number, s: ArtState | null): void {
     this.clock += dt;
     this.emit += dt;
+    this.fingerWork(dt, s);
     if (s && (s.action === 'warm' || s.action === 'steep' || s.action === 'simmer')) {
       this.liq.colour = mix(this.from, this.to, s.stepProgress);
       if (this.emit > (s.action === 'simmer' ? 260 : 340)) {
@@ -522,6 +555,45 @@ class VesselArt extends Art {
       f.img.x += Math.cos(this.clock / 700 + f.phase) * 0.12;
     }
     this.redraw();
+  }
+
+  /**
+   * The steps that follow the finger rather than answer a tap. Holding to pour: the jug stays tipped and a stream runs, filling the
+   * vessel in step with how long the finger has been down. Stirring: a spoon goes round the vessel as far as the finger has, the liquid
+   * swirling and (for a whisk or blender) turning to froth or to green as it goes.
+   */
+  private fingerWork(dt: number, s: ArtState | null): void {
+    if (s && s.kind === 'hold' && s.action === 'pour' && !s.isLast) {
+      const { level, colour } = this.pourTarget(s);
+      this.liq.level = this.stepStart.level + (level - this.stepStart.level) * s.stepProgress;
+      this.liq.colour = mix(this.stepStart.colour, colour, s.stepProgress);
+      const wantAngle = s.holding ? -42 : -12;
+      this.jug.angle += (wantAngle - this.jug.angle) * Math.min(1, dt / 90);
+      const from = this.rimY() - 12;
+      this.stream.setFillStyle(LIQUID.milk).setPosition(this.vx + 2, from).setSize(5, Math.max(6, this.surfaceY() - from)).setVisible(s.holding);
+    }
+    if (s && s.kind === 'stir' && this.spoon) {
+      const theta = s.turnsDone * Math.PI * 2;
+      const ring = this.vessel.iw * S * 0.28;
+      const sx = this.vx + Math.cos(theta) * ring;
+      const sy = this.surfaceY() + 10 + Math.sin(theta) * 3;
+      this.spoon.setPosition(sx, sy).setAngle(Math.cos(theta) * 14);
+      // The liquid swirls, and the more it is stirred the more it turns into what it is becoming.
+      const moved = Math.abs(s.turnsDone - this.lastTurns);
+      this.lastTurns = s.turnsDone;
+      if (moved > 0.0005) this.shake = 140;
+      this.swirlAcc += moved;
+      if (this.swirlAcc > 0.045) {
+        this.swirlAcc = 0;
+        const d = this.scene.add.circle(this.vx + Math.cos(theta + 1.2) * ring * 1.1, this.surfaceY() + 3 + Math.sin(theta + 1.2) * 2, 2.5, this.spoon === this.whisk ? PAL.cream : PAL.creamShade, 0.8).setDepth(DEPTH + 1);
+        this.scene.tweens.add({ targets: d, alpha: 0, scale: 1.8, duration: 420, onComplete: () => d.destroy() });
+      }
+      const goal = s.action === 'blend' ? LIQUID.smoothie : s.action === 'whisk' ? 0xe6d6b0 : mix(this.stepStart.colour, LIQUID.broth, 0.5);
+      this.liq.colour = mix(this.stepStart.colour, goal, s.stepProgress);
+    }
+    // A blender shakes while it works.
+    this.shake = Math.max(0, this.shake - dt);
+    this.grp.x = this.vx + (this.shake > 0 && s?.action === 'blend' ? Math.sin(this.clock / 24) * 2 : 0);
   }
 
   override destroy(): void {
@@ -563,8 +635,10 @@ class IronArt extends Art {
   }
 
   enter(s: ArtState): void {
-    if (s.action === 'press') this.reset();
-    else if (s.action === 'bake') this.closed();
+    if (s.action === 'press') {
+      this.reset();
+      if (s.kind === 'hold') this.batter.setVisible(true); // holding to press: the batter is in, the lid comes down as the finger stays
+    } else if (s.action === 'bake') this.closed();
   }
 
   private closed(): void {
@@ -603,6 +677,18 @@ class IronArt extends Art {
   override update(dt: number, s: ArtState | null): void {
     this.clock += dt;
     this.emit += dt;
+    // Holding to press: the lid lowers onto the batter in step with how long the finger has been down.
+    if (s && s.kind === 'hold' && s.action === 'press') {
+      const t = s.stepProgress;
+      this.top.setPosition(0, IRON_OPEN_Y + (IRON_CLOSED_Y - IRON_OPEN_Y) * t).setAngle(-12 * (1 - t));
+      this.batter.setVisible(true).setScale(1 + 0.12 * t, 1 - 0.3 * t);
+      if (s.holding && this.emit > 260) {
+        this.emit = 0;
+        this.puff(this.cx + Phaser.Math.Between(-30, 30), this.baseY - 24, PAL.cream, 2.5);
+      }
+    } else {
+      this.batter.setScale(1);
+    }
     const baking = !!s && s.action === 'bake';
     const urgent = !!s && s.timeoutLeft !== null;
     this.glow.setAlpha(urgent ? 0.5 + 0.35 * Math.sin(this.clock / 90) : baking ? 0.35 + 0.2 * Math.sin(this.clock / 160) : 0);
@@ -662,7 +748,7 @@ export class StationArt {
       this.art.enter(state);
     }
     // A staff cat has no finger: play her taps as the step runs.
-    if (state.auto && state.kind === 'tap') {
+    if (state.auto && (state.kind === 'tap' || state.kind === 'swipe')) {
       while (this.autoTapped < state.tapsDone) {
         this.autoTapped++;
         this.art.tap({ ...state, tapsDone: this.autoTapped });

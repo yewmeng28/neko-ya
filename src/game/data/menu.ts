@@ -25,6 +25,12 @@ export const MENU: MenuItem[] = [
   { id: 'broth', name: 'Salmon Broth', category: 'drink', minLevel: 3 },
   { id: 'rice-bowl', name: 'Salmon Rice Bowl', category: 'food', minLevel: 3 },
   { id: 'smoothie', name: 'Cat-grass Smoothie', category: 'drink', minLevel: 3 },
+  { id: 'yaki-onigiri', name: 'Grilled Rice Ball', category: 'food', minLevel: 2 },
+  { id: 'chicken-soup', name: 'Chicken Soup', category: 'food', minLevel: 3 },
+  { id: 'grass-latte', name: 'Cat-grass Latte', category: 'drink', minLevel: 3 },
+  { id: 'cream-taiyaki', name: 'Custard Taiyaki', category: 'snack', minLevel: 4 },
+  { id: 'seared-tuna-bowl', name: 'Seared Tuna Bowl', category: 'food', minLevel: 4 },
+  { id: 'chowder', name: 'Smoky Salmon Chowder', category: 'food', minLevel: 5 },
 ];
 
 const byId = new Map(MENU.map((m) => [m.id, m]));
