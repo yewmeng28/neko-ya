@@ -13,6 +13,7 @@ import { room } from '../state/roomState';
 import { FurniturePanel } from '../ui/FurniturePanel';
 import { CatProfilePanel } from '../ui/CatProfilePanel';
 import { GuidePanel } from '../ui/GuidePanel';
+import { Toasts } from '../ui/Toasts';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { persistence } from '../save';
 import { regulars } from '../state/regularsState';
@@ -96,6 +97,7 @@ export class CafeScene extends Phaser.Scene {
   private panel!: FurniturePanel;
   private profile!: CatProfilePanel;
   private guide!: GuidePanel;
+  private toasts!: Toasts;
   private settings!: SettingsPanel;
   private selection!: CatSelection;
   private bowlImages: { kind: keyof Bowls; image: Phaser.GameObjects.Image }[] = [];
@@ -146,6 +148,7 @@ export class CafeScene extends Phaser.Scene {
     this.panel = new FurniturePanel(this, () => takenSeats());
     this.profile = new CatProfilePanel(this, { onAdopt: (id) => this.adopt(id) });
     this.guide = new GuidePanel(this);
+    this.toasts = new Toasts(this, LOGICAL_WIDTH / 2, 64);
     this.settings = new SettingsPanel(this, {
       onReset: () => {
         void persistence.reset().then(() => location.reload());
@@ -188,6 +191,7 @@ export class CafeScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     const dt = Math.min(delta, MAX_FRAME_MS);
+    this.toasts.update(time);
     const bowls = getBowls();
     const needs = TUNING.needs;
     // The kitchen's own clock (dishes the staff are making finish in the café too) and who is on duty.
@@ -206,7 +210,7 @@ export class CafeScene extends Phaser.Scene {
       const vc = this.visitorCats.find((v) => v.visitor.id === del.visitorId);
       if (vc && kitchen.hasDishFor(del.visitorId)) {
         this.serveVisitor(vc);
-        this.toast(`${catDef(del.catId).name} delivered ${menuItem(vc.visitor.order).name}!`, 0);
+        this.toast(`${catDef(del.catId).name} delivered ${menuItem(vc.visitor.order).name}!`);
       }
     }
     if (room.version !== this.renderedVersion) {
@@ -307,13 +311,8 @@ export class CafeScene extends Phaser.Scene {
 
   /** A banner for a new café level, with what it brings. */
   private showLevelUp(level: number): void {
-    const lines = [`Café level ${level}!`, ...unlocksAt(level)];
-    const banner = this.add
-      .text(LOGICAL_WIDTH / 2, 120, lines.join('\n'), { fontFamily: 'monospace', fontSize: '14px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 4, align: 'center' })
-      .setOrigin(0.5)
-      .setDepth(1200);
+    this.toasts.big([`Café level ${level}!`, ...unlocksAt(level)].join('\n'), 4200);
     audio.chirp();
-    this.tweens.add({ targets: banner, y: 96, alpha: 0, delay: 2200, duration: 900, onComplete: () => banner.destroy() });
   }
 
   /** A visitor leaves a gift of fish on their seat. */
@@ -552,18 +551,14 @@ export class CafeScene extends Phaser.Scene {
     st.friendship = Math.max(st.friendship, TUNING.adoption.startHearts * TUNING.friendship.pointsPerHeart);
     Object.assign(st, { x: ADOPTED_START.x, y: ADOPTED_START.y });
     this.addResident(def);
-    this.toast(`${def.name} has moved in!`, 1500);
+    this.toast(`${def.name} has moved in!`);
     audio.meow();
     return `${def.name} has moved in!`;
   }
 
-  /** A short message that floats up near the top and fades. */
-  private toast(text: string, delay = 600): void {
-    const t = this.add
-      .text(LOGICAL_WIDTH / 2, 150, text, { fontFamily: 'monospace', fontSize: '12px', color: '#ffe9a8', stroke: '#3b2a20', strokeThickness: 4, align: 'center' })
-      .setOrigin(0.5)
-      .setDepth(1200);
-    this.tweens.add({ targets: t, y: 126, alpha: 0, delay: 1800 + delay, duration: 900, onComplete: () => t.destroy() });
+  /** A short message near the top; several at once stack neatly instead of overlapping. */
+  private toast(text: string): void {
+    this.toasts.show(text);
   }
 
   /** A pixel guide-book button at the top-left that opens the how-to-play guide. */
@@ -730,7 +725,10 @@ export class CafeScene extends Phaser.Scene {
     // Counter + machine along the back wall, right side.
     this.counterImage = this.add.image(200, 184, TEX.counter).setOrigin(0).setDepth(2);
     this.drawCounter();
-    this.add.image(212, 150, TEX.coffeeMachine).setOrigin(0).setDepth(2);
+    // The machine stands on the countertop (its slab's top face is rows 5-13 of the counter image; the base rests about row 9),
+    // with a soft contact shadow so it sits on it rather than hovering above.
+    this.add.ellipse(228, 193, 30, 4, PAL.outline, 0.22).setDepth(2);
+    this.add.image(212, 157, TEX.coffeeMachine).setOrigin(0).setDepth(2);
 
     // Plants.
     this.add.image(8, 176, TEX.plant).setOrigin(0).setDepth(2);
