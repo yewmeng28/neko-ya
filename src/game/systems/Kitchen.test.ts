@@ -491,16 +491,20 @@ describe('more ways to use the finger than tapping', () => {
       expect(swipeMatches('side', 'left')).toBe(true);
       expect(swipeMatches('side', 'right')).toBe(true);
       expect(swipeMatches('side', 'up')).toBe(false);
+      expect(swipeMatches('vertical', 'up')).toBe(true);
+      expect(swipeMatches('vertical', 'down')).toBe(true);
+      expect(swipeMatches('vertical', 'left')).toBe(false);
       expect(swipeMatches('any', 'down')).toBe(true);
     });
     it('counts swipes the right way and ignores the wrong way', () => {
-      const p = new Prep(recipeFor('seared-salmon').stages[0]); // swipe across to slice, three times
+      const p = new Prep(recipeFor('seared-salmon').stages[0]); // swipe up and down to slice, three times
       expect(p.inputKind).toBe('swipe');
-      expect(p.swipe('up').counted).toBe(false);
-      expect(p.swipe('left').counted).toBe(true);
-      expect(p.swipe('right').counted).toBe(true);
+      expect(p.swipe('left').counted).toBe(false); // sideways does nothing
+      expect(p.swipe('right').counted).toBe(false);
+      expect(p.swipe('up').counted).toBe(true);
+      expect(p.swipe('down').counted).toBe(true);
       expect(p.prompt).toContain('2/3');
-      expect(p.swipe('left').stepDone).toBe(true);
+      expect(p.swipe('up').stepDone).toBe(true);
       expect(p.done).toBe(true);
     });
     it('flipping on the grill needs an upward flick, not a tap', () => {

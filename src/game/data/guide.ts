@@ -36,7 +36,7 @@ export const GUIDE: GuidePage[] = [
   {
     title: 'The kitchen',
     body: [
-      'Tap the counter to go into the kitchen. Tap an order, then its station, and do what it asks: tap, hold your finger down to pour or press, drag in circles to stir, or swipe across to slice or flip.',
+      'Tap the counter to go into the kitchen. Tap an order, then its station, and do what it asks: tap, hold your finger down to pour or press, drag in circles to stir, swipe up and down to slice, or flick up to flip.',
       'Some dishes are combinations that visit two or three stations, and a half-made dish waits for you.',
       'Two steps are timed, so watch the bar: steaming milk cools if you do not pour it out, and taiyaki starts again if you miss the flip or the take-out. Staff are never timed.',
       'Finished dishes wait on the serving shelf. Back in the café, tap the waiting cat to serve them.',

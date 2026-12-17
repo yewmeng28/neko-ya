@@ -25,7 +25,7 @@ export function doStep(k: Kitchen, station: StationId): KitchenEvent[] {
       for (let i = 0; i < Math.ceil(s.turns * 8) + 1; i++) events.push(...k.stir(station, TURN / 8).events);
       break;
     case 'swipe': {
-      const dir = s.dir === 'any' || s.dir === 'side' ? 'right' : s.dir;
+      const dir = s.dir === 'any' || s.dir === 'side' ? 'right' : s.dir === 'vertical' ? 'down' : s.dir;
       for (let i = 0; i < s.count; i++) events.push(...k.swipe(station, dir).events);
       break;
     }

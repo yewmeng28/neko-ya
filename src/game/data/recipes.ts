@@ -23,8 +23,8 @@ export interface StepTimeout {
   message: string;
 }
 
-/** Which way a swipe goes ('side' is either left or right, 'any' is every way). */
-export type SwipeDir = 'up' | 'down' | 'left' | 'right' | 'side' | 'any';
+/** Which way a swipe goes ('side' is either left or right, 'vertical' is up or down, 'any' is every way). */
+export type SwipeDir = 'up' | 'down' | 'left' | 'right' | 'side' | 'vertical' | 'any';
 
 /** The ways a player acts on a station. Tapping is the simplest; the others use the finger more like a hand. */
 export type InputKind = 'tap' | 'hold' | 'stir' | 'swipe';
@@ -85,7 +85,7 @@ const swipe = (prompt: string, action: Action, dir: SwipeDir, count = 1, sound: 
 
 /** Slicing on the board: raw dishes are tapped, the ones that go on to be cooked are cut with sweeps of the finger. */
 const slice = (taps: number, prompt = 'Tap to slice!'): Stage => ({ station: 'board', steps: [tap(prompt, 'slice', 'slice', taps)] });
-const cut = (count: number, prompt = 'Swipe across to slice!'): Stage => ({ station: 'board', steps: [swipe(prompt, 'slice', 'side', count, 'slice')] });
+const cut = (count: number, prompt = 'Swipe up and down to slice!'): Stage => ({ station: 'board', steps: [swipe(prompt, 'slice', 'vertical', count, 'slice')] });
 
 /** The grill: lay the meat on, sear it, flip it with a flick of the finger, and take it off. */
 const sear: Stage = {
@@ -105,9 +105,9 @@ export const RECIPES: Recipe[] = [
   { item: 'salmon', uses: ['salmon'], stages: [slice(5)] },
   { item: 'chicken', uses: ['chicken'], stages: [slice(4)] },
   { item: 'seared-salmon', uses: ['salmon'], stages: [cut(3), sear] },
-  { item: 'chicken-skewer', uses: ['chicken'], stages: [cut(3, 'Swipe to cut it up'), sear] },
+  { item: 'chicken-skewer', uses: ['chicken'], stages: [cut(3, 'Swipe up and down to cut it up'), sear] },
   // A combination: the rice is simmered in the pot, then the salmon is sliced to go on top.
-  { item: 'rice-bowl', uses: ['salmon', 'rice'], stages: [rice, cut(3, 'Swipe to slice the salmon on top')] },
+  { item: 'rice-bowl', uses: ['salmon', 'rice'], stages: [rice, cut(3, 'Swipe up and down to slice the salmon')] },
   // The rice is simmered in the pot, formed up on the grill, and crisped: pot, then grill.
   { item: 'yaki-onigiri', uses: ['rice', 'tuna'], stages: [rice, sear] },
   // Chicken is cut on the board, then stirred through a simmering soup: board, then pot.
@@ -115,18 +115,18 @@ export const RECIPES: Recipe[] = [
     item: 'chicken-soup',
     uses: ['chicken', 'rice'],
     stages: [
-      cut(3, 'Swipe to cut the chicken'),
+      cut(3, 'Swipe up and down to cut the chicken'),
       { station: 'pot', steps: [tap('Tap to add the chicken', 'add', 'pour'), stir('Stir the soup in circles', 'stir', 1.5), wait('Simmering...', 'simmer', 3000), tap('Tap to ladle it out', 'scoop', 'pour')] },
     ],
   },
   // Three stations: rice in the pot, tuna sliced on the board, then seared on the grill.
-  { item: 'seared-tuna-bowl', uses: ['tuna', 'rice'], stages: [rice, cut(3, 'Swipe to slice the tuna'), sear] },
+  { item: 'seared-tuna-bowl', uses: ['tuna', 'rice'], stages: [rice, cut(3, 'Swipe up and down to slice the tuna'), sear] },
   // Three stations: salmon sliced, seared for a smoky edge, then stirred into a creamy chowder.
   {
     item: 'chowder',
     uses: ['salmon', 'milk'],
     stages: [
-      cut(3, 'Swipe to slice the salmon'),
+      cut(3, 'Swipe up and down to slice the salmon'),
       sear,
       {
         station: 'pot',

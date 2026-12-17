@@ -20,8 +20,9 @@ const NOTHING: TapResult = { counted: false, stepDone: false, sound: null };
 const TURN = Math.PI * 2;
 
 /** Does a swipe in direction `got` satisfy a step that wants `want`? */
-export function swipeMatches(want: SwipeDir, got: Exclude<SwipeDir, 'side' | 'any'>): boolean {
+export function swipeMatches(want: SwipeDir, got: Exclude<SwipeDir, 'side' | 'vertical' | 'any'>): boolean {
   if (want === 'any') return true;
+  if (want === 'vertical') return got === 'up' || got === 'down';
   if (want === 'side') return got === 'left' || got === 'right';
   return want === got;
 }
@@ -143,7 +144,7 @@ export class Prep {
   }
 
   /** A swipe across the station in a direction. Counts when the step wants a swipe that way. */
-  swipe(dir: Exclude<SwipeDir, 'side' | 'any'>): TapResult {
+  swipe(dir: Exclude<SwipeDir, 'side' | 'vertical' | 'any'>): TapResult {
     const s = this.step;
     if (!s || s.kind !== 'swipe' || !swipeMatches(s.dir, dir)) return NOTHING;
     this.taps++;

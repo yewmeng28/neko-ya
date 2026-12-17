@@ -80,7 +80,7 @@ describe('what the animations are told', () => {
     const k = new Kitchen();
     k.addTicket(1, 'seared-salmon', 'grey');
     k.start(1);
-    k.swipe('board', 'left');
+    k.swipe('board', 'down');
     expect(artStateOf(k.jobs.board, 'seared-salmon', 0)).toMatchObject({ kind: 'swipe', action: 'slice', tapsDone: 1, taps: 3, stepProgress: expect.closeTo(1 / 3) });
   });
   it('plays a staff cat\'s stir, hold and swipe steps by itself, with the finger "down" and the circles going round', () => {

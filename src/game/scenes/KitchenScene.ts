@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LOGICAL_WIDTH, view } from '../constants';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, view } from '../constants';
 import { PAL } from '../art/palette';
 import { UI_ICON } from '../art/uiArt';
 import { atlasKey } from '../art/atlas';
@@ -170,6 +170,17 @@ export class KitchenScene extends Phaser.Scene {
     this.add.rectangle(0, 36, LOGICAL_WIDTH, 2, PAL.honeyLight, 0.45).setOrigin(0);
     this.add.rectangle(0, 128, LOGICAL_WIDTH, 6, PAL.honey).setOrigin(0);
     this.add.rectangle(0, 134, LOGICAL_WIDTH, 3, PAL.walnutDeep).setOrigin(0);
+    // The counter front below the shelf (on a tall phone there is room under the buttons): wooden doors, not bare brown.
+    const frontTop = 556;
+    const frontH = LOGICAL_HEIGHT + view.bottom - frontTop;
+    this.add.rectangle(0, frontTop, LOGICAL_WIDTH, frontH, PAL.walnut).setOrigin(0);
+    this.add.rectangle(0, frontTop, LOGICAL_WIDTH, 6, PAL.honey).setOrigin(0);
+    this.add.rectangle(0, frontTop + 6, LOGICAL_WIDTH, 3, PAL.walnutDeep).setOrigin(0);
+    for (let x = 6; x < LOGICAL_WIDTH; x += 88) {
+      this.add.rectangle(x, frontTop + 16, 80, frontH, PAL.walnutDark).setOrigin(0).setStrokeStyle(2, PAL.walnutDeep);
+      this.add.rectangle(x + 6, frontTop + 22, 68, frontH, PAL.walnut).setOrigin(0);
+      this.add.rectangle(x + 36, frontTop + 36, 8, 14, PAL.gold).setOrigin(0); // a brass handle
+    }
     // Serving shelf wood plank band.
     this.add.rectangle(0, 444, LOGICAL_WIDTH, 110, PAL.walnut).setOrigin(0);
     this.add.rectangle(0, 444, LOGICAL_WIDTH, 3, PAL.honeyLight, 0.5).setOrigin(0);
@@ -431,7 +442,7 @@ export class KitchenScene extends Phaser.Scene {
     if (kind === 'tap') {
       this.tapStation(view);
     } else if (kind === 'hold' || kind === 'stir' || kind === 'swipe') {
-      this.gesture = { station: id, startX: pointer.x, startY: pointer.y, startT: this.time.now, lastAngle: this.angleAround(view, pointer) };
+      this.gesture = { station: id, startX: pointer.worldX, startY: pointer.worldY, startT: this.time.now, lastAngle: this.angleAround(view, pointer) };
       if (kind === 'hold') kitchen.hold(id, true);
     } else {
       this.say('Wait for it...');
@@ -453,7 +464,7 @@ export class KitchenScene extends Phaser.Scene {
 
   /** The angle of a pointer around a station's middle, in radians. */
   private angleAround(view: StationView, pointer: Phaser.Input.Pointer): number {
-    return Math.atan2(pointer.y - view.cy, pointer.x - view.cx);
+    return Math.atan2(pointer.worldY - view.cy, pointer.worldX - view.cx); // world position: the camera is shifted down on tall phones
   }
 
   /** The finger moves while down: a stir follows it round the station. */
@@ -464,7 +475,7 @@ export class KitchenScene extends Phaser.Scene {
     const view = this.stations.find((s) => s.id === g.station)!;
     if (!job || job.prep.inputKind !== 'stir') return;
     // Too close to the middle the angle jumps about; ignore it.
-    if (Math.hypot(pointer.x - view.cx, pointer.y - view.cy) < 7) return;
+    if (Math.hypot(pointer.worldX - view.cx, pointer.worldY - view.cy) < 7) return;
     const angle = this.angleAround(view, pointer);
     let delta = angle - g.lastAngle;
     if (delta > Math.PI) delta -= Math.PI * 2;
@@ -488,8 +499,8 @@ export class KitchenScene extends Phaser.Scene {
     const job = kitchen.jobs[g.station];
     kitchen.hold(g.station, false);
     if (!job || job.prep.inputKind !== 'swipe') return;
-    const dx = pointer.x - g.startX;
-    const dy = pointer.y - g.startY;
+    const dx = pointer.worldX - g.startX;
+    const dy = pointer.worldY - g.startY;
     if (Math.hypot(dx, dy) < 28 || this.time.now - g.startT > 700) {
       this.say('Swipe across the station!');
       return;
@@ -503,7 +514,8 @@ export class KitchenScene extends Phaser.Scene {
       this.playSound(result.sound);
       if (before) view.art.tapped({ ...before, tapsDone: before.tapsDone + 1 });
     } else {
-      this.say(`Swipe ${job.prep.step?.kind === 'swipe' && job.prep.step.dir !== 'side' && job.prep.step.dir !== 'any' ? job.prep.step.dir : 'across'}!`);
+      const want = job.prep.step?.kind === 'swipe' ? job.prep.step.dir : 'any';
+      this.say(`Swipe ${want === 'vertical' ? 'up and down' : want === 'side' || want === 'any' ? 'across' : want}!`);
     }
     for (const e of events) this.onReady(e);
   }
